@@ -63,3 +63,34 @@ Agent 00 在整合提交 `e0c8346` 上完成三個入口的型別檢查及 Git �
 整合程式提交 `a85da18` 的 GitHub CI 已完成，`v38-integration` 與 `v38-tiktok-preview` 均通過。驗收沿用該提交的 workflow 測試清單及環境變數允許清單，本機另加 `--cached-only`。[第二輪最終 CI](https://github.com/a0923514137/AI-Social-Marketing/actions/runs/46091960909)
 
 Staging 須驗證平台 Webhook、排程及實際資料庫契約。舊版 Meta Webhook 仍讀取舊版模板，共用關鍵字驗收應由統一 Webhook 入口處理。兩個入口若同時接收同一 Facebook 留言，永久認領可防重複發送，但先取得認領的入口會決定所用模板。客戶安裝流程與實際路由仍為 **PENDING**。
+
+## 第三輪 Staging 整合驗收
+
+2026-11-30（台灣時間），基線 `34caaf5`。目標僅為 `sandwichdad-social-staging`（`vnvrkbeyrhatbnjhglmv`）。Production **NO_GO**。
+
+### 雲端唯讀實證
+
+- 既有三個 Function 均為 ACTIVE。讀得 `social-webhook v36` 與 `social-admin v38` 的 gateway JWT 驗證關閉，`social-worker v38` 開啟。部署內容尚未包含本機候選版的共用目標閘門及固定關鍵字排序。Staging Function 清單無舊 `meta-webhook`。
+- 共用規則、開關及認領相關資料表與 RPC 已存在。SQL 定義使用列鎖及 `ON CONFLICT DO NOTHING`，認領主鍵分別為平台／留言及頻道／留言。已核對 RLS 與服務角色權限，尚未執行實際併發測試。
+- 共用資料庫開關單列為 **開啟**，舊版 FB／IG／Threads 資料庫開關與 YouTube 頻道發送開關為關閉。Staging 環境發送變數的值未驗證。
+- Threads 每五分鐘走 `social-worker / threads_scan / scan_preview`。已確認 Cron 使用 gateway Bearer JWT 與應用層排程金鑰的 Vault 引用。IG、Threads、YouTube 最近 Cron 均回報成功。Edge 近 24 小時 862 筆 Worker POST 均為 HTTP 200，現有紀錄無法將每筆回應歸入特定排程或證明預覽結果。
+- YouTube 預覽會記錄 Supabase 配額。本輪未手動觸發 Cron、Webhook、管理指令或平台 API，亦未重新驗證已通過的 Token 授權。
+
+### 本機修正與獨立驗收
+
+| Agent | 分支與提交 | 結果 |
+| --- | --- | --- |
+| 01 | `codex/v38-r3-agent01`，`8cc0e62` | 候選版 FB／IG 回覆只走統一 `social-webhook`。舊入口保留簽章收件且零外部呼叫，IG Worker 保留預覽。 |
+| 02 | `codex/v38-r3-agent02`，基線 `34caaf5` | Staging 現有 Threads 預覽排程與路由相符，無需修改。另兩個啟用中的工作為 `instagram_patrol / preview` 與 `youtube_poll / preview`。 |
+| 03 | `codex/v38-r3-agent03`，`d1ac33e` | YouTube 確認送達收據寫入後才回報送達。收據不確定時保留認領供查證，避免重發。 |
+| 04 | `codex/v38-r3-agent04`，基線 `34caaf5` | Staging 管理入口 v38 尚未包含候選版的通知與 `/off` 解耦，也未套用候選版 Telegram 通知開關。唯讀驗證完成，沿用第二輪模擬結果。 |
+| 05 | `codex/v38-r3-agent05`，基線 `34caaf5` | Staging schema、角色權限、認領 RPC 與唯一鍵的唯讀結構驗收通過。 |
+| 06 | `codex/v38-r3-agent06-final`，`596bc8f` | 4 項 Meta 及 17 項 YouTube 離線測試通過，受影響入口的型別檢查與 Git 差異檢查通過。Agent 00 依審查補上客戶文件的舊版收件與新版回覆差異。 |
+
+整合程式提交 `596bc8f` 已推送，GitHub CI 通過。本輪沒有部署、變更資料庫、調整排程或 Webhook，以及任何真實發送。[第三輪 CI](https://github.com/a0923514137/AI-Social-Marketing/actions/runs/46342963418)
+
+### 一次性 Staging 授權範圍
+
+- 在已核對的 Staging 先關閉社群及 Telegram 外送閘門，將共用資料庫開關設為關閉並維持關閉。僅更新既有 `social-webhook`、`social-worker`、`social-admin`，保留現有 gateway JWT 驗證設定。
+- 核對現有 Meta App 的 FB／IG 訂閱與統一 callback。只有發現偏差時才修正 callback；保留三項現行預覽排程。使用既有設定及零發送驗收。
+- 只在獲授權的隔離測試資料上，驗證 Telegram 關鍵字與 `/off`、原子認領及併發，清理測試資料。現有 schema 結構相容，本輪沒有待套用的 migration。禁止真實發送，禁止改動 Production。
