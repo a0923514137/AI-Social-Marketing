@@ -130,3 +130,11 @@ Staging 須驗證平台 Webhook、排程及實際資料庫契約。舊版 Meta W
 - Agent 06（`codex/v38-r5-agent06`）獨立驗證共用認領確有兩個活躍連線及一個交易鎖等待。清理後，隔離 schema 已不存在，兩張正式認領表的這批合成測試鍵均為 0 筆，共用開關一列且關閉。停用時的正式 RPC 拒絕沿用第四輪實證。未部署、未新增 Function、未真實發送，Production **NO_GO**。
 
 一次性待授權僅兩項。其一，恢復現有大富 Meta App 管理畫面的唯讀查核，確認 callback 及兩項訂閱。其二，由現有 Staging 操作者使用既有安全憑證路徑，確認所有外送閘門關閉，再准許使用隔離資料補做 Telegram 正向 HTTP 驗收。無需提供新帳號或在聊天中傳送密鑰。
+
+## Agent 00 接管紀錄｜2026-11-30
+
+- 已直接讀取 `AGENTS.md` 與本中央紀錄，並查詢 Staging Edge Functions：`social-webhook v37`、`social-admin v39`、`social-worker v40` 均 ACTIVE。
+- 沿用第五輪隔離雙連線防重及第四輪 Telegram SQL RPC 驗收，不重做；未將 CI、HTTP 200 或預覽當作真實回覆成功。
+- 下一交付順序：① FB/IG 真實 Webhook 收件與指定留言單次回覆；② Telegram 管理者正向 HTTP 操作；③ Threads/YouTube 指定留言單次回覆；④ TikTok 授權與留言串接。
+- 本次僅進行現況讀取與紀錄更新；沒有部署、修改資料庫、開關、排程或真實發送。Production NO_GO。整體 82% 與各平台百分比暫沿用交接估算，不代表可用性驗收。
+- 本對話無獨立子 Agent 啟動工具，未聲稱已平行派工。真實發送及正式啟用仍需明確授權。
