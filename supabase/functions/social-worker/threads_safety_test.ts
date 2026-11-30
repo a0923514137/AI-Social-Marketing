@@ -242,14 +242,26 @@ Deno.test("Threads patrol records a suppressed lease when the gate closes during
   });
 });
 
-Deno.test("Threads single-test scan claims only its initial target and retains scheduler previews", async () => {
+Deno.test("Threads single-test scan finds its initial target across bounded pages and retains previews", async () => {
   const targetFlag = "SOCIAL_THREADS_SINGLE_TEST_COMMENT_ID";
   const claims: string[] = [];
   const publications: string[] = [];
   let graphReads = 0;
   let statusWrites = 0;
+  const reply = (id: string) => ({
+    id,
+    username: "customer",
+    text: "sale",
+    timestamp: "2026-01-03T00:00:00Z",
+  });
+  const nextPage = (after: string) => ({
+    next: "https://unused.example.invalid/next",
+    cursors: { after },
+  });
   await withMock((url, init) => {
-    if (url.hostname === "graph.threads.net" && init?.method === "GET") {
+    if (init?.method === "GET" && url.hostname !== new URL(base).hostname) {
+      equal(url.origin, "https://graph.threads.net");
+      equal(init.redirect, "error");
       graphReads++;
     }
     switch (url.pathname) {
@@ -282,16 +294,30 @@ Deno.test("Threads single-test scan claims only its initial target and retains s
           Deno.env.set(targetFlag, "201");
           return Response.json({ id: "800" });
         }
-        return Response.json({ data: [{ id: "100" }] });
-      case "/v1.0/100/replies":
+        if (url.searchParams.has("after")) {
+          equal(url.searchParams.get("after"), "posts+2=");
+          equal(url.searchParams.get("limit"), "10");
+          return Response.json({
+            data: [{ id: "100" }, { id: "101" }],
+            paging: nextPage("posts-3"),
+          });
+        }
         return Response.json({
-          data: ["199", "200", "201", "200"].map((id) => ({
-            id,
-            username: "customer",
-            text: "sale",
-            timestamp: "2026-01-03T00:00:00Z",
-          })),
+          data: [{ id: "100" }],
+          paging: nextPage("posts+2="),
         });
+      case "/v1.0/100/replies":
+        return Response.json({ data: [reply("199")] });
+      case "/v1.0/101/replies":
+        if (url.searchParams.has("after")) {
+          equal(url.searchParams.get("after"), "replies+2=");
+          equal(url.searchParams.get("limit"), "50");
+          return Response.json({
+            data: ["200", "201", "200"].map(reply),
+            paging: nextPage("replies-3"),
+          });
+        }
+        return Response.json({ data: [], paging: nextPage("replies+2=") });
       default:
         throw new Error("Unexpected request " + url.pathname);
     }
@@ -309,7 +335,13 @@ Deno.test("Threads single-test scan claims only its initial target and retains s
 
     const scanPreview = await worker("threads_scan", "scan_preview");
     equal(scanPreview.status, 200);
-    equal((await scanPreview.json()).matched, 3);
+    const previewResult = await scanPreview.json();
+    equal(previewResult.matched, 3);
+    equal(previewResult.post_pages, 2);
+    equal(previewResult.reply_pages, 3);
+    equal(previewResult.partial, true);
+    equal(previewResult.sent, 0);
+    equal(graphReads, 6);
     equal(claims.length, 0);
 
     Deno.env.set(targetFlag, "200");

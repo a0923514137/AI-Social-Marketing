@@ -58,6 +58,38 @@ export default async function threadsScan(req: Request) {
     return { response, data };
   }
 
+  const coverage = { partial: false, scanFailures: 0 };
+  async function* readPages(
+    route: string,
+    fields: string,
+    limit: number,
+    first?: Awaited<ReturnType<typeof graph>>,
+  ): AsyncGenerator<Array<Record<string, unknown>>> {
+    const query = new URLSearchParams({ fields, limit: String(limit) });
+    for (let pageNumber = 1; pageNumber <= 2; pageNumber++) {
+      const page = first ?? await graph(route + "?" + query).catch(() => null);
+      first = undefined;
+      if (!page?.response.ok || !Array.isArray(page.data?.data)) {
+        coverage.scanFailures++;
+        return;
+      }
+      coverage.partial ||= page.data.data.length > limit;
+      yield page.data.data.slice(0, limit);
+      if (!page.data.paging?.next) return;
+
+      // Graph provides an opaque cursor. Keep our endpoint and query fields.
+      const cursor = page.data.paging.cursors?.after;
+      if (
+        pageNumber === 2 || typeof cursor !== "string" || !cursor ||
+        cursor.length > 2048 || cursor === query.get("after")
+      ) {
+        coverage.partial = true;
+        return;
+      }
+      query.set("after", cursor);
+    }
+  }
+
   try {
     const activation = await db.activation();
     const enabled = activation !== null && targetConfigured &&
@@ -94,9 +126,8 @@ export default async function threadsScan(req: Request) {
       !Array.isArray(posts.data?.data)
     ) throw Error("threads_read_failed");
 
-    let scanned = 0, matched = 0, eligibleMatches = 0, scanFailures = 0;
-    let truncated = posts.data.data.length > 10 ||
-      Boolean(posts.data.paging?.next);
+    let scanned = 0, matched = 0, eligibleMatches = 0;
+    let postPages = 0, replyPages = 0;
     const seenPosts = new Set<string>();
     const seenReplies = new Set<string>();
     const outcomes = {
@@ -106,67 +137,85 @@ export default async function threadsScan(req: Request) {
       skipped: 0,
       disabled: 0,
     };
-    for (const item of posts.data.data.slice(0, 10)) {
-      if (Date.now() >= deadline) {
-        scanFailures++;
-        break;
-      }
-      const post = String(item?.id || "");
-      if (!/^\d+$/.test(post) || seenPosts.has(post)) continue;
-      seenPosts.add(post);
-      const replies = await graph(
-        post + "/replies?fields=id,text,username,timestamp&limit=50",
-      ).catch(() => null);
-      if (!replies?.response.ok || !Array.isArray(replies.data?.data)) {
-        scanFailures++;
-        continue;
-      }
-      truncated ||= replies.data.data.length > 50 ||
-        Boolean(replies.data.paging?.next);
-      for (const c of replies.data.data.slice(0, 50)) {
+    scan:
+    for await (const postRows of readPages("me/threads", "id", 10, posts)) {
+      postPages++;
+      for (const item of postRows) {
         if (Date.now() >= deadline) {
-          scanFailures++;
-          break;
+          coverage.scanFailures++;
+          break scan;
         }
-        scanned++;
-        const comment = String(c?.id || "");
-        if (!/^\d+$/.test(comment) || seenReplies.has(comment)) continue;
-        seenReplies.add(comment);
-        const username = typeof c?.username === "string"
-          ? normalize(c.username)
-          : "";
-        if (!username || username === own) continue;
-        const rule = matchRule(rules, post, String(c.text || ""));
-        if (!rule) continue;
-        matched++;
-        if (eligible(c.timestamp, activation)) eligibleMatches++;
-        if (mode !== "scan" || comment !== testTarget) continue;
-        const result = await deliver(db, {
-          platform: "threads",
-          comment,
-          post,
-          activation,
-          timestamp: c.timestamp,
-        }, async () => {
-          const form = new URLSearchParams({
-            media_type: "TEXT",
-            text: rule.reply_text,
-            reply_to_id: comment,
-            auto_publish_text: "true",
-          });
-          const { response, data } = await graph("me/threads", form);
-          return graphDelivery(response, data);
-        }).catch(() => "uncertain" as const);
-        outcomes[result]++;
+        const post = String(item?.id || "");
+        if (!/^\d+$/.test(post) || seenPosts.has(post)) continue;
+        seenPosts.add(post);
+        for await (
+          const replies of readPages(
+            post + "/replies",
+            "id,text,username,timestamp",
+            50,
+          )
+        ) {
+          replyPages++;
+          for (const c of replies) {
+            if (Date.now() >= deadline) {
+              coverage.scanFailures++;
+              break scan;
+            }
+            scanned++;
+            const comment = String(c?.id || "");
+            if (!/^\d+$/.test(comment) || seenReplies.has(comment)) continue;
+            seenReplies.add(comment);
+            const username = typeof c?.username === "string"
+              ? normalize(c.username)
+              : "";
+            if (!username || username === own) continue;
+            const rule = matchRule(rules, post, String(c.text || ""));
+            if (!rule) continue;
+            matched++;
+            if (eligible(c.timestamp, activation)) eligibleMatches++;
+            if (mode !== "scan" || comment !== testTarget) continue;
+            const result = await deliver(db, {
+              platform: "threads",
+              comment,
+              post,
+              activation,
+              timestamp: typeof c.timestamp === "string" ? c.timestamp : "",
+            }, async () => {
+              const form = new URLSearchParams({
+                media_type: "TEXT",
+                text: rule.reply_text,
+                reply_to_id: comment,
+                auto_publish_text: "true",
+              });
+              const { response, data } = await graph("me/threads", form);
+              return graphDelivery(response, data);
+            }).catch(() => "uncertain" as const);
+            outcomes[result]++;
+          }
+        }
       }
     }
-    return Response.json({
-      mode,
+    const aggregate = {
       scanned,
       matched,
       eligible_matches: eligibleMatches,
-      scanFailures,
-      partial: truncated || scanFailures > 0,
+      scanFailures: coverage.scanFailures,
+      post_pages: postPages,
+      reply_pages: replyPages,
+      partial: coverage.partial || coverage.scanFailures > 0,
+    };
+    if (mode === "scan_preview") {
+      console.info(JSON.stringify({
+        event: "threads_scan_coverage",
+        task: "threads_scan",
+        mode,
+        ...aggregate,
+        sent: outcomes.sent,
+      }));
+    }
+    return Response.json({
+      mode,
+      ...aggregate,
       ...outcomes,
       production: "NO_GO",
     });
