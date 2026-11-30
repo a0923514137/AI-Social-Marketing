@@ -69,6 +69,12 @@ export function createTikTokPreview({
           return result({ error: "tiktok_invalid_response" }, 502);
         }
         for (const comment of data.comments as (Comment | null)[]) {
+          if (
+            typeof comment?.video_id === "string" &&
+            comment.video_id !== videoId
+          ) {
+            return result({ error: "tiktok_video_mismatch" }, 502);
+          }
           checked++;
           if (
             comment?.video_id !== videoId || comment.status !== "PUBLIC" ||

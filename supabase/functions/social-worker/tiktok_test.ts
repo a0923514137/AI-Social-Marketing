@@ -57,7 +57,6 @@ Deno.test("TikTok only reads public comments on the configured video and reports
               { ...top, comment_id: "4", status: "HIDDEN" },
               { ...top, comment_id: "5", parent_comment_id: "1" },
               { ...top, comment_id: "6", replies: 1 },
-              { ...top, comment_id: "7", video_id: "111" },
             ],
             has_more: true,
             cursor: 20,
@@ -71,7 +70,7 @@ Deno.test("TikTok only reads public comments on the configured video and reports
   assertEqual(cursors, [null, "20"]);
   assertEqual(await response.json(), {
     status: "pass",
-    checked: 7,
+    checked: 6,
     unreplied: 1,
     sends: 0,
     production: "NO_GO",
@@ -160,4 +159,33 @@ Deno.test("Social worker blocks unauthenticated TikTok requests and every run mo
     if (previous === undefined) Deno.env.delete(keyName);
     else Deno.env.set(keyName, previous);
   }
+});
+
+Deno.test("TikTok rejects a page containing a comment from another video", async () => {
+  const preview = createTikTokPreview({
+    env: (key) => credentials[key],
+    request: () =>
+      Promise.resolve(Response.json({
+        code: 0,
+        data: {
+          comments: [
+            {
+              comment_id: "1",
+              video_id: "123",
+              status: "PUBLIC",
+              owner: false,
+              replies: 0,
+            },
+          ],
+          has_more: false,
+        },
+      })),
+  });
+  const response = await preview();
+  assertEqual(response.status, 502);
+  assertEqual(await response.json(), {
+    error: "tiktok_video_mismatch",
+    sends: 0,
+    production: "NO_GO",
+  });
 });
