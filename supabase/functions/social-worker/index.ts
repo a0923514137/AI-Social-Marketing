@@ -117,7 +117,8 @@ export async function handleRequest(
     task === "facebook_preview"
   ) {
     const valid = mode === "preview" ||
-      (task === "facebook_preview" && mode === "simulate");
+      (task === "facebook_preview" && (mode === "simulate" ||
+        (mode === "run" && typeof x.comment_id === "string" && x.comment_id === Deno.env.get("SOCIAL_FB_SINGLE_TEST_COMMENT_ID"))));
     if (!socialAuthorized || !valid) {
       return json({ error: "preview_only" }, 403);
     }
@@ -134,7 +135,7 @@ export async function handleRequest(
             "content-type": "application/json",
             "authorization": "Bearer " + service,
           },
-          body: JSON.stringify({ mode, events: x.events }),
+          body: JSON.stringify({ mode, events: x.events, comment_id: x.comment_id }),
         }),
       );
     } catch {
