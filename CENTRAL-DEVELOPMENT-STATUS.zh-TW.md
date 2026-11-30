@@ -153,3 +153,13 @@ Staging 須驗證平台 Webhook、排程及實際資料庫契約。舊版 Meta W
 
 ### FB polling delivery candidate
 Commits beae9e5 and f0319f6 connect existing facebook_preview polling to shared deliver/atomic claim for explicit run mode, restricted to Staging and exact configured comment ID, scheduler authorization and existing activation/send gates. Preview remains read-only. No runtime tests, deployment, cron or sends performed. Candidate not accepted; verify with mocked Graph/DB and actual staging read before deployment. Production NO_GO.
+
+### FB Graph 輪詢最終驗收
+
+- 基線 `fbd6214`，程式提交 `3bd38b0`。沿用 `social-worker` 與共用關鍵字、固定回覆及 `deliver()`。透過 Graph `me/posts` 展開每篇的留言，最多 5 篇、每篇 5 則。只處理設定粉專的貼文，分頁超限標示 partial。唯讀統計可納入缺少作者的命中，實際回覆則要求作者與時間皆可驗證。
+- Agent 01 核對 Meta 欄位展開與分頁契約。Agent 06 獨立複驗 3 項 Deno 模擬測試，涵蓋巢狀 Graph 讀取、指定回覆、收據、重跑不再回覆，以及錯誤目標、歷史留言、缺少作者和開關關閉。Worker 型別檢查及 GitHub CI 通過。[CI 紀錄](https://github.com/a0923514137/AI-Social-Marketing/actions/runs/46371446519)
+- 只更新既有 Staging Worker v44 至 v45，JWT 保持開啟。重新下載的 10 個來源檔與 `3bd38b0` 一致，其他平台的處理模組未變更。
+- Staging v45 唯讀請求 `2663` 回傳 HTTP 200，未逾時。實際掃描 2 篇貼文、1 則留言、1 則關鍵字命中、0 則發送。該則留言缺少可驗證作者，僅納入預覽統計。
+- 缺少新鮮且明確指定的留言 ID。可驗收目標須位於掃描範圍，作者可辨識且非粉專本人，並符合啟用時間。未嘗試真實發送，無回覆 ID，真實重跑防重待驗收。共用資料庫及舊 FB 發送開關均經查證為關閉，本輪未改動環境值。
+- 五分鐘排程草案為 `*/5 * * * *`，使用原 Worker URL、Vault 的 `SOCIAL_ANON_KEY` 與 `SOCIAL_SCHEDULER_KEY`，JSON payload `{"task":"facebook_preview","mode":"preview"}`。認證值留在 Vault。Staging 無啟用中的 FB 輪詢排程，未建立或啟用新排程。
+- FB 完成度 80%（十項任務完成八項，尚缺真實回覆及真實重跑）。整體沿用前次約 82% 的交接估算。Production **NO_GO**。
