@@ -94,3 +94,28 @@ Staging 須驗證平台 Webhook、排程及實際資料庫契約。舊版 Meta W
 - 在已核對的 Staging 先關閉社群及 Telegram 外送閘門，將共用資料庫開關設為關閉並維持關閉。僅更新既有 `social-webhook`、`social-worker`、`social-admin`，保留現有 gateway JWT 驗證設定。
 - 核對現有 Meta App 的 FB／IG 訂閱與統一 callback。只有發現偏差時才修正 callback；保留三項現行預覽排程。使用既有設定及零發送驗收。
 - 只在獲授權的隔離測試資料上，驗證 Telegram 關鍵字與 `/off`、原子認領及併發，清理測試資料。現有 schema 結構相容，本輪沒有待套用的 migration。禁止真實發送，禁止改動 Production。
+
+## 第四輪 Staging 線上整合驗收
+
+基線 `20fcbc7`。範圍僅限 `sandwichdad-social-staging`。Production **NO_GO**。本輪沿用先前四平台 HTTP 200、真實外送零則的預覽證據。
+
+- Staging 目前為 `social-webhook V37`、`social-admin V39`、`social-worker V39`。Agent 00 逐檔比對三個部署套件的 20 個來源檔，與基線內容相符（正規化換行）。Gateway JWT 設定依序為關、關、開。
+- FB／IG 的 v37 已部署，部署後觀察窗內無兩平台事件，Meta 訂閱與 callback 尚無平台側證據。
+- 既有 YouTube 排程回應顯示 HTTP 200、掃描 38 筆、1 筆共用規則候選、0 次發送及 0 次補登。候選與目前的啟用全域規則及回覆內容相符。真實送出保持停用。
+- Staging 實際 RPC 在開關關閉時拒絕 FB、IG、Threads 及 YouTube 測試認領，正式表零筆測試認領。隔離表驗證重複寫入為零，測試表已清除。連線工具未觀察到兩個交易重疊，實際併發仍待驗收。
+
+| Agent | 工作分支與提交 | 驗收結果 |
+| --- | --- | --- |
+| 01 | `codex/v38-r4-agent01`，基線 `20fcbc7` | 11:03:31–11:28（台灣時間）看不到 v37 FB／IG 入口請求或處理計數。Meta 端訂閱與 callback 須從現有管理入口核對，兩平台真實收件均待證。 |
+| 02 | `codex/v38-r4-agent02`，`ac8a60a` | 最多 2 頁貼文及每篇 2 頁留言，最多 43 次 Graph GET，沿用 25 秒 Graph 期限。游標僅送往固定端點，保留單一目標與永久認領。新增僅含計數的預覽覆蓋紀錄。 |
+| 03 | `codex/v38-r4-agent03`，基線 `20fcbc7` | 11:29 YouTube 既有回應與排程時間／格式相符，無儲存的直接請求 ID 關聯。候選比對實際共用規則，發送認領為零，頻道發送關閉。 |
+| 03（TikTok） | `codex/v38-r4-tiktok`，`a102ce6` | 讀取結果含另一影片的 ID 時回報不符。5 項離線測試通過。已獨立推送，未併入這次 Worker。 |
+| 04 | `codex/v38-r4-agent04`，基線 `20fcbc7` | Staging RPC 在隔離交易中驗證新增、重送、編輯、列表、刪除及 `/off`。首次 JSONB 檢查已更正後通過。已回滾及查核零測試資料，外送閘門保持關閉。驗收範圍為 SQL RPC。 |
+| 05 | `codex/v38-r4-agent05`，基線 `20fcbc7` | 實際關閉閘門測試零認領。兩個不同連線先後寫入隔離複製表，第二次零筆。環境未觀察到實際重疊，真正併發仍待驗收。 |
+| 06 | `codex/v38-r4-agent06` | Threads 6 項及獨立 TikTok 5 項離線測試通過。重新下載查核 Worker v40 的 10 個檔案均與 `c89c820` 相同，JWT 持續開啟。 |
+
+整合程式 `c89c820` 已推送，CI 通過。在既有 Staging 授權內只更新了 `social-worker`，11:30:58 已升為 ACTIVE v40。保留 Webhook v37、Admin v39 及原排程，沒有新增 Function 或真實發送。[第四輪 CI](https://github.com/a0923514137/AI-Social-Marketing/actions/runs/46347469034)
+
+11:35（台灣時間）既有 Threads 排程自然執行。僅讀取現有 `pg_net` 回應與 Edge 記錄，確認 v40 HTTP 200、2 頁貼文、20 頁留言回應、34 則留言、20 則命中、0 次掃描失敗及 0 次發送。上一輪同時段基準亦掃描 34 則。分頁已在實際環境運作，覆蓋仍標示 partial，本次樣本未證明增加留言覆蓋。
+
+其餘待驗收限現有 Meta 管理入口的 callback 與訂閱確認、開關維持關閉時的 FB／IG 自然收件、Telegram HTTP 路由與可實際重疊的兩條 Staging 資料庫連線。TikTok 獨立分支的現有帳號驗證尚待完成。未手動觸發既有預覽，未變更排程或 Webhook，未啟用外送或執行真實發送。
