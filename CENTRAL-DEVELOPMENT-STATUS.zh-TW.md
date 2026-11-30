@@ -141,3 +141,6 @@ Staging 須驗證平台 Webhook、排程及實際資料庫契約。舊版 Meta W
 
 ### FB/IG 單次發送授權續接
 已取得必要 Staging 修復部署及 FB/IG 各一則指定留言真實回覆授權。統一 Webhook 要求精確目標 ID、環境閘門及資料庫 activation。缺少指定留言 ID，且目前連接工具無 Meta 管理介面或 Edge Secrets 設定能力。未發現具體程式缺陷，不做無效部署。無發送、無開關變更，Production NO_GO，進度估算不變。
+
+### Agent 00｜FB 目標粉專更正
+使用者確認正確目標粉專 ID 為 61597062683171，取代舊開發紀錄 1372124255993564 作為目標設定。實際 Edge Secrets、Page Token 歸屬、Meta 訂閱與 IG 綁定尚未核實或修改。優先核對並修復設定一致性，保留既有 Function 與發送限制，Production NO_GO。
