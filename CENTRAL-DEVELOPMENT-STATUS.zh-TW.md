@@ -163,3 +163,10 @@ Commits beae9e5 and f0319f6 connect existing facebook_preview polling to shared 
 - 缺少新鮮且明確指定的留言 ID。可驗收目標須位於掃描範圍，作者可辨識且非粉專本人，並符合啟用時間。未嘗試真實發送，無回覆 ID，真實重跑防重待驗收。共用資料庫及舊 FB 發送開關均經查證為關閉，本輪未改動環境值。
 - 五分鐘排程草案為 `*/5 * * * *`，使用原 Worker URL、Vault 的 `SOCIAL_ANON_KEY` 與 `SOCIAL_SCHEDULER_KEY`，JSON payload `{"task":"facebook_preview","mode":"preview"}`。認證值留在 Vault。Staging 無啟用中的 FB 輪詢排程，未建立或啟用新排程。
 - FB 完成度 80%（十項任務完成八項，尚缺真實回覆及真實重跑）。整體沿用前次約 82% 的交接估算。Production **NO_GO**。
+
+### FB 缺少作者欄位的受控處理
+
+- 基線 `9789dc9`，程式 `847516a`，Staging 既有 `social-worker` 升為 v46。部署後逐檔核對，JWT 維持開啟，其餘 9 個套件來源檔相符。
+- 作者 ID 是粉專，或留言 ID 命中 FB 認領表的已記錄回覆 ID，均排除。認領表讀取失敗時停止處理。沒有作者和紀錄的留言仍可統計，無法從這些資料確認舊手動回覆是自家發出。
+- 作者未知只允許已認證的 Staging `run` 請求明確指定一個與設定一致的測試留言。既有發送閘門、嚴格啟用時間及 `deliver()` 原子認領都適用。未增加常態發送或排程。
+- 4 項離線測試、型別檢查、Agent 06 獨立複驗及 GitHub CI 通過。Staging v46 唯讀請求 `2668` 回傳 HTTP 200，掃描 2 篇貼文與 1 則無作者留言，命中 1 則，發送 0 則。共用開關已確認關閉。本輪無真實回覆，Production **NO_GO**。[CI 紀錄](https://github.com/a0923514137/AI-Social-Marketing/actions/runs/46372320449)
