@@ -278,7 +278,7 @@ export function createYoutubePreview({
       await finish(channel, claim.comment_id, "uncertain");
       return false;
     }
-    return finish(channel, claim.comment_id, "sent", match.id);
+    return await finish(channel, claim.comment_id, "sent", match.id) === true;
   }
 
   async function deliver(
@@ -352,7 +352,9 @@ export function createYoutubePreview({
     }
     const body = await response?.json().catch(() => null);
     if (response?.ok && typeof body?.id === "string" && body.id) {
-      await finish(channel, candidate.comment_id, "sent", body.id);
+      if (await finish(channel, candidate.comment_id, "sent", body.id) !== true) {
+        throw new PreviewError("youtube_receipt_unconfirmed");
+      }
       return "sent";
     }
     if (response && [400, 401, 403, 404, 429].includes(response.status)) {

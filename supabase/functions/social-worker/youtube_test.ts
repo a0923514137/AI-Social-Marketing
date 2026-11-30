@@ -80,7 +80,7 @@ function fixture(
     sendEnabled = false,
     databaseEnabled = undefined as boolean | undefined,
     insert = "success",
-    failFinishOnce = false,
+    failFinishOnce = undefined as "unavailable" | "unconfirmed" | undefined,
     existingReply = false,
     keywordRules = rules,
     expectedReply = "AI reply",
@@ -198,7 +198,9 @@ function fixture(
             case "r130_youtube_finish": {
               if (failFinishOnce && !finishFailed) {
                 finishFailed = true;
-                return json({}, { status: 503 });
+                return failFinishOnce === "unconfirmed"
+                  ? json(false)
+                  : json({}, { status: 503 });
               }
               const claim = claims.get(args.p_comment);
               if (!claim) throw new Error("Missing claim");
@@ -417,16 +419,26 @@ Deno.test("YouTube timeout after insert is confirmed by listing channel replies"
   ]);
 });
 
-Deno.test("YouTube recovers after a successful post followed by a database write failure", async () => {
-  const mock = fixture(newComment, { sendEnabled: true, failFinishOnce: true });
-  equal(
-    await mock.preview("run", target).catch((error) => error.message),
-    "youtube_database_unavailable",
-  );
-  equal([mock.state(), mock.inserts()], ["sending", 1]);
-  equal((await mock.newWorker()("run", target)).reconciled, 1);
-  equal([mock.state(), mock.inserts()], ["sent", 1]);
-});
+for (
+  const [failure, code] of [
+    ["unavailable", "youtube_database_unavailable"],
+    ["unconfirmed", "youtube_receipt_unconfirmed"],
+  ] as const
+) {
+  Deno.test(`YouTube recovers without reposting when receipt persistence is ${failure}`, async () => {
+    const mock = fixture(newComment, {
+      sendEnabled: true,
+      failFinishOnce: failure,
+    });
+    equal(
+      await mock.preview("run", target).catch((error) => error.message),
+      code,
+    );
+    equal([mock.state(), mock.inserts()], ["sending", 1]);
+    equal((await mock.newWorker()("run", target)).reconciled, 1);
+    equal([mock.state(), mock.inserts()], ["sent", 1]);
+  });
+}
 
 Deno.test("YouTube unresolved timeout survives restart and is reconciled without reposting", async () => {
   const mock = fixture(newComment, {
