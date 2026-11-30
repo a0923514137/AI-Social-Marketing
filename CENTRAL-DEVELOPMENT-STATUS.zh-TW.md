@@ -147,3 +147,6 @@ Staging 須驗證平台 Webhook、排程及實際資料庫契約。舊版 Meta W
 
 ### 2026-11-30｜自然留言驗收
 使用者確認 FB/IG 均已留言。Staging 實際日誌 UTC 04:48:36 IG HTTP 200，accountEntries=1, commentEvents=1, eligibleEvents=1, matched=1, sent=0, uncertain=0。04:48:45 IG 第二事件 eligibleEvents=0。查詢最近24小時匹配 Webhook 日誌未見 FB 事件。IG 自然事件與規則命中 PASS，真實發送未驗收；FB 優先核對正確粉專 subscribed_apps/feed。無部署或發送變更，Production NO_GO。
+
+### 2026-11-30｜Meta API 實際帳號及 FB 輪詢證據
+使用者提供 Graph API Explorer 回傳：me.id=1372124255993564，name=三明治大叔ai保命術，link=https://www.facebook.com/1372124255993564，instagram_business_account.id=17841402364308570，username=sandwichdadhelp。更正先前目標 ID 紀錄，API 使用 1372124255993564；61597062683171 不作 API 設定。subscribed_apps 回傳 App 1678773680381831/feed。me/posts 成功讀取貼文 1372124255993564_2394578218023715 及三則自動化留言。FB 自然 Webhook 未見事件；建議沿用 social-worker 實作唯讀輪詢，再驗收指定單次發送。尚未修改程式、部署或發送；Production NO_GO。
