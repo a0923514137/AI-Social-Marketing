@@ -119,3 +119,14 @@ Staging 須驗證平台 Webhook、排程及實際資料庫契約。舊版 Meta W
 11:35（台灣時間）既有 Threads 排程自然執行。僅讀取現有 `pg_net` 回應與 Edge 記錄，確認 v40 HTTP 200、2 頁貼文、20 頁留言回應、34 則留言、20 則命中、0 次掃描失敗及 0 次發送。上一輪同時段基準亦掃描 34 則。分頁已在實際環境運作，覆蓋仍標示 partial，本次樣本未證明增加留言覆蓋。
 
 其餘待驗收限現有 Meta 管理入口的 callback 與訂閱確認、開關維持關閉時的 FB／IG 自然收件、Telegram HTTP 路由與可實際重疊的兩條 Staging 資料庫連線。TikTok 獨立分支的現有帳號驗證尚待完成。未手動觸發既有預覽，未變更排程或 Webhook，未啟用外送或執行真實發送。
+
+## 第五輪 Staging 剩餘驗收
+
+基線 `0fd5284`。範圍僅限 `sandwichdad-social-staging`。Production **NO_GO**。未重新執行 Threads、YouTube 或 TikTok 的平台預覽。
+
+- Agent 01（`codex/v38-r5-agent01`）在瀏覽器操作被停止後結束 Meta 查核。大富 Meta App 的 callback、Facebook `feed` 與 Instagram `comments` 訂閱均待核對。無設定偏差的直接證據，本輪無 Meta 變更或權杖重驗。
+- Agent 04（`codex/v38-r5-agent04`）以不帶密鑰的合成 POST 驗證已部署的 `social-admin` 回傳 HTTP 401 `unauthorized`。未讀取密鑰、呼叫 Bot API 或觸發資料庫操作。第四輪 SQL 驗收沿用。已授權身分的 HTTP 路由、管理者拒絕案例、關鍵字操作及 `/off` 仍待安全憑證路徑與部署通知閘門關閉證據。
+- Agent 05（`codex/v38-r5-agent05`）與 Agent 00 在 Staging 專用隔離 schema 複製正式認領表的唯一鍵，以兩個獨立連線執行同鍵的 `INSERT ... ON CONFLICT DO NOTHING`。共用認領第一筆保留，第二條交易等待 16.002 秒後新增 0 筆，另由 `pg_stat_activity` 確認 `transactionid` 等待。YouTube 認領第一筆保留，第二條交易在第一條持鎖期間開始，約 8.534 秒後新增 0 筆。兩組各只留下 1 筆隔離資料，隨後完整清理。第一次計時的投影順序不足以證明等待，已改用實體化結果後再取時間。沒有對正式認領表執行正向認領，也沒有開啟開關。
+- Agent 06（`codex/v38-r5-agent06`）獨立驗證共用認領確有兩個活躍連線及一個交易鎖等待。清理後，隔離 schema 已不存在，兩張正式認領表的這批合成測試鍵均為 0 筆，共用開關一列且關閉。停用時的正式 RPC 拒絕沿用第四輪實證。未部署、未新增 Function、未真實發送，Production **NO_GO**。
+
+一次性待授權僅兩項。其一，恢復現有大富 Meta App 管理畫面的唯讀查核，確認 callback 及兩項訂閱。其二，由現有 Staging 操作者使用既有安全憑證路徑，確認所有外送閘門關閉，再准許使用隔離資料補做 Telegram 正向 HTTP 驗收。無需提供新帳號或在聊天中傳送密鑰。
