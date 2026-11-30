@@ -194,6 +194,15 @@ export async function handleWebhook(req: Request): Promise<Response> {
             const code = Number(data?.error?.code);
             if (response.status === 429 || [4, 17, 32, 613, 190, 368, 10, 200].includes(code)) {
               platformRestricted = true;
+              try {
+                const rows = await db.rest<unknown[]>(
+                  "social_reply_switch?singleton=eq.true&enabled=eq.true",
+                  "PATCH", { enabled: false },
+                );
+                console.log(JSON.stringify({event:"meta_safety_stop",platform,disabled:Array.isArray(rows)&&rows.length===1}));
+              } catch {
+                console.log(JSON.stringify({event:"meta_safety_stop_failed",platform}));
+              }
               console.log(JSON.stringify({event:"meta_delivery_restricted",platform,code,status:response.status}));
             }
             return graphDelivery(response, data);
