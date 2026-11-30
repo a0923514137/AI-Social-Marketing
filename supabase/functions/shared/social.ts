@@ -99,6 +99,7 @@ export function configuredSendTarget(platform: Platform): string | null {
 
 export function sendTargetConfigured(platform: Platform, comment: unknown) {
   if (platform !== "threads" && Deno.env.get("SOCIAL_META_REPLY_MODE") === "normal") {
+    // Normal mode deliberately ignores stale single-test IDs; master and platform emergency gates remain.
     return typeof comment === "string" && comment.length > 0 && sendConfigured(platform);
   }
   return typeof comment === "string" && sendConfigured(platform) &&
