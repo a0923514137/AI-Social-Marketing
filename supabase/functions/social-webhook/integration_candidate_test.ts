@@ -3,19 +3,19 @@ Deno.test("signed FB and IG webhook integration, mocked external services", asyn
  const env: Record<string,string>={FB_APP_SECRET:"mock-secret",FB_PAGE_ID:"100",IG_BUSINESS_ACCOUNT_ID:"200",IG_USERNAME:"owner",SUPABASE_URL:"https://db.invalid",SUPABASE_SERVICE_ROLE_KEY:"mock",FB_PAGE_ACCESS_TOKEN:"mock",INSTAGRAM_ACCESS_TOKEN:"mock",SOCIAL_SEND_ENABLED:"true",SOCIAL_FB_SEND_ENABLED:"true",SOCIAL_IG_SEND_ENABLED:"true",SOCIAL_META_REPLY_MODE:"normal"};
  for(const [k,v] of Object.entries(env)) Deno.env.set(k,v);
  const activation=new Date(Date.now()-60000).toISOString();
- let enabled=true, sends=0; const claims=new Set<string>();
+ let enabled=true, sends=0, restricted=false; const claims=new Set<string>();
  const original=globalThis.fetch;
  const assert=(ok:boolean,label:string)=>{if(!ok)throw Error(label)};
  globalThis.fetch=async (input,init)=>{
   const u=new URL(String(input)); const body=init?.body;
   if(u.hostname==="db.invalid"){
    if(u.pathname.endsWith("/social_rules"))return Response.json([{keyword:"AI",reply_text:"hello",global:true,post_ids:[]}]);
-   if(u.pathname.endsWith("/social_reply_switch"))return Response.json([{enabled,activated_at:activation}]);
+   if(u.pathname.endsWith("/social_reply_switch")){if(init?.method==="PATCH"){enabled=false;return Response.json([{}]);}return Response.json([{enabled,activated_at:activation}]);}
    if(u.pathname.endsWith("/social_reserve_reply")){const x=JSON.parse(String(body));const k=x.p_platform+":"+x.p_comment;if(claims.has(k))return Response.json(false);claims.add(k);return Response.json(true);}
    if(u.pathname.endsWith("/r54_reply_claims"))return Response.json([{}]);
   }
   if(u.hostname==="graph.facebook.com"){
-   if(init?.method==="POST"){sends++;assert(new URLSearchParams(String(body)).get("message")==="hello","reply body");return Response.json({id:"999"});}
+   if(init?.method==="POST"){sends++;assert(new URLSearchParams(String(body)).get("message")==="hello","reply body");if(restricted)return Response.json({error:{code:368}},{status:400});return Response.json({id:"999"});}
    return Response.json({id:u.pathname.split("/").pop(),timestamp:new Date(Date.now()-1000).toISOString()});
   }
   throw Error("unexpected mock request");
@@ -41,5 +41,8 @@ Deno.test("signed FB and IG webhook integration, mocked external services", asyn
   Deno.env.delete("SOCIAL_META_REPLY_MODE");Deno.env.set("SOCIAL_FB_SINGLE_TEST_COMMENT_ID","100_6");
   await event(false,"100_7");assert(sends===2,"test non-target");
   await event(false,"100_6");assert(sends===3,"test target");
+  Deno.env.set("SOCIAL_META_REPLY_MODE","normal");restricted=true;
+  await event(false,"100_8");assert(sends===4&&!enabled,"restriction persists stop");
+  await event(true,"203");assert(sends===4,"cross batch and platform stop");
  }finally{globalThis.fetch=original;for(const k of Object.keys(env))Deno.env.delete(k);Deno.env.delete("SOCIAL_FB_SINGLE_TEST_COMMENT_ID");}
 });
