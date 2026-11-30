@@ -15,3 +15,19 @@ jobs:
         with:
           deno-version: v2.x
       - run: deno test --allow-env supabase/functions/social-webhook/integration_candidate_test.ts
+
+  postgres-cap:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test-only
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -h localhost -U postgres -d postgres -f supabase/tests/meta_reply_daily_cap.sql
+        env:
+          PGPASSWORD: test-only
