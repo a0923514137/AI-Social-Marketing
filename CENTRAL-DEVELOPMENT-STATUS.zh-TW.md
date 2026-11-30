@@ -144,3 +144,6 @@ Staging 須驗證平台 Webhook、排程及實際資料庫契約。舊版 Meta W
 
 ### Agent 00｜FB 目標粉專更正
 使用者確認正確目標粉專 ID 為 61597062683171，取代舊開發紀錄 1372124255993564 作為目標設定。實際 Edge Secrets、Page Token 歸屬、Meta 訂閱與 IG 綁定尚未核實或修改。優先核對並修復設定一致性，保留既有 Function 與發送限制，Production NO_GO。
+
+### 2026-11-30｜自然留言驗收
+使用者確認 FB/IG 均已留言。Staging 實際日誌 UTC 04:48:36 IG HTTP 200，accountEntries=1, commentEvents=1, eligibleEvents=1, matched=1, sent=0, uncertain=0。04:48:45 IG 第二事件 eligibleEvents=0。查詢最近24小時匹配 Webhook 日誌未見 FB 事件。IG 自然事件與規則命中 PASS，真實發送未驗收；FB 優先核對正確粉專 subscribed_apps/feed。無部署或發送變更，Production NO_GO。
