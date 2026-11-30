@@ -116,9 +116,11 @@ export async function handleRequest(
     task === "instagram_patrol" || task === "instagram_reply" ||
     task === "facebook_preview"
   ) {
-    const valid = mode === "preview" ||
-      (task === "facebook_preview" && (mode === "simulate" ||
-        (mode === "run" && typeof x.comment_id === "string" && x.comment_id === Deno.env.get("SOCIAL_FB_SINGLE_TEST_COMMENT_ID"))));
+    const facebookTest = task === "facebook_preview" && mode === "run" &&
+      typeof x.comment_id === "string" &&
+      x.comment_id === Deno.env.get("SOCIAL_FB_SINGLE_TEST_COMMENT_ID");
+    const valid = mode === "preview" || facebookTest ||
+      (task === "facebook_preview" && mode === "simulate");
     if (!socialAuthorized || !valid) {
       return json({ error: "preview_only" }, 403);
     }
