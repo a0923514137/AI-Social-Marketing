@@ -1,3 +1,6 @@
+import { bestKeywordMatch } from "./global_keyword_candidate.ts";
+export { normalize } from "./global_keyword_candidate.ts";
+
 export type Platform = "instagram" | "facebook" | "threads";
 type Rule = {
   keyword: string;
@@ -6,24 +9,16 @@ type Rule = {
   post_ids: string[];
 };
 
-export const normalize = (text: string) =>
-  text.normalize("NFKC").trim().toLowerCase();
-
 export function matchRule(
   rules: Rule[],
   post: string,
   text: string,
 ): Rule | undefined {
-  const normalized = normalize(text);
-  const matching = rules.filter((rule) => {
-    const keyword = normalize(rule.keyword);
-    return keyword && normalized.includes(keyword) &&
-      (rule.post_ids.includes(post) || rule.global);
-  });
-  return matching.sort((a, b) =>
-    Number(b.post_ids.includes(post)) - Number(a.post_ids.includes(post)) ||
-    normalize(b.keyword).length - normalize(a.keyword).length
-  )[0];
+  return bestKeywordMatch(
+    rules.filter((rule) => rule.post_ids.includes(post) || rule.global),
+    text,
+    (rule) => Number(rule.post_ids.includes(post)),
+  );
 }
 
 export function socialDatabase(
@@ -60,12 +55,14 @@ export function socialDatabase(
   }
 
   async function activation() {
-    const [row] = await rest<
+    const rows = await rest<
       { enabled: boolean; activated_at: string | null }[]
     >(
       "social_reply_switch?singleton=eq.true&select=enabled,activated_at",
     );
-    return row?.enabled && row.activated_at &&
+    if (!Array.isArray(rows) || rows.length !== 1) return null;
+    const [row] = rows;
+    return row?.enabled === true && typeof row.activated_at === "string" &&
         Number.isFinite(Date.parse(row.activated_at))
       ? row.activated_at
       : null;
@@ -89,6 +86,25 @@ export const sendConfigured = (platform: Platform) =>
           : "SOCIAL_IG_SEND_ENABLED",
       ) === "true");
 
+const targetEnv: Record<Platform, string> = {
+  facebook: "SOCIAL_FB_SINGLE_TEST_COMMENT_ID",
+  instagram: "SOCIAL_IG_SINGLE_TEST_COMMENT_ID",
+  threads: "SOCIAL_THREADS_SINGLE_TEST_COMMENT_ID",
+};
+
+export function configuredSendTarget(platform: Platform): string | null {
+  const target = Deno.env.get(targetEnv[platform]);
+  return target?.trim() ? target : null;
+}
+
+export function sendTargetConfigured(platform: Platform, comment: unknown) {
+  if (platform !== "threads" && Deno.env.get("SOCIAL_META_REPLY_MODE") === "normal") {
+    return typeof comment === "string" && comment.length > 0 && sendConfigured(platform);
+  }
+  return typeof comment === "string" && sendConfigured(platform) &&
+    configuredSendTarget(platform) === comment;
+}
+
 export function eligible(timestamp: unknown, activation: string | null) {
   const created = typeof timestamp === "string" ? Date.parse(timestamp) : NaN;
   return activation !== null && created > Date.parse(activation) &&
@@ -103,7 +119,9 @@ export async function deliver(db: SocialDatabase, item: {
   activation: string | null;
 }, publish: () => Promise<Delivery>) {
   const { platform, comment, post, timestamp, activation } = item;
-  if (!sendConfigured(platform) || !eligible(timestamp, activation)) {
+  if (
+    !sendTargetConfigured(platform, comment) || !eligible(timestamp, activation)
+  ) {
     return "disabled";
   }
   const reserved = await db.rpc<boolean>("social_reserve_reply", {
@@ -117,7 +135,9 @@ export async function deliver(db: SocialDatabase, item: {
 
   let outcome: Delivery;
   try {
-    outcome = sendConfigured(platform) && await db.activation() === activation
+    outcome = sendTargetConfigured(platform, comment) &&
+        await db.activation() === activation &&
+        sendTargetConfigured(platform, comment)
       ? await publish()
       : { state: "failed", errorCode: "disabled_before_send" };
   } catch {
