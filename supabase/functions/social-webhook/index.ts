@@ -104,6 +104,7 @@ export async function handleWebhook(req: Request): Promise<Response> {
   const seen = new Set<string>();
   let matched = 0, sent = 0, uncertain = 0, retry = false;
   let accountEntries = 0, commentEvents = 0, eligibleEvents = 0;
+  let platformRestricted = false;
   try {
     const [rules, activation] = await Promise.all([
       db.rules(platform),
@@ -153,7 +154,7 @@ export async function handleWebhook(req: Request): Promise<Response> {
         if (!rule) continue;
         matched++;
         if (
-          !activation || !token ||
+          platformRestricted || !activation || !token ||
           !sendTargetConfigured(platform, id)
         ) {
           continue;
@@ -190,6 +191,11 @@ export async function handleWebhook(req: Request): Promise<Response> {
               id + (ig ? "/replies" : "/comments"),
               new URLSearchParams({ message: rule.reply_text }),
             );
+            const code = Number(data?.error?.code);
+            if (response.status === 429 || [4, 17, 32, 613, 190, 368, 10, 200].includes(code)) {
+              platformRestricted = true;
+              console.log(JSON.stringify({event:"meta_delivery_restricted",platform,code,status:response.status}));
+            }
             return graphDelivery(response, data);
           });
           if (outcome === "sent") sent++;
