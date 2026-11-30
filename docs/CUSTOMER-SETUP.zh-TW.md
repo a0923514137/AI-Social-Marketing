@@ -12,10 +12,10 @@
 ## 3. Meta
 前往 https://developers.facebook.com/ 建立自己的 App，依 Meta 實際提供的產品及權限流程連接自己管理的 Facebook 粉專、Instagram 專業帳號及 Threads 帳號。實際權限、App Review 與商業驗證依帳號使用情境決定。
 依 .env.example 在 Supabase Edge Function Secrets 設定 FB_PAGE_ID、FB_PAGE_ACCESS_TOKEN、FB_APP_SECRET、FB_WEBHOOK_VERIFY_TOKEN、IG_BUSINESS_ACCOUNT_ID、IG_USERNAME、IG_APP_SECRET、INSTAGRAM_ACCESS_TOKEN、THREADS_ACCESS_TOKEN。SOCIAL_SCHEDULER_KEY 使用至少 32 字元的隨機密鑰。兩個發送開關維持 false。
-部署後才能將 meta-webhook 的實際 URL 設為 Meta callback；Webhook 驗證與簽章檢查必須通過。不得使用供應商既有專案 URL。
+客戶候選安裝的 `meta-webhook` 僅供 Webhook 驗證與簽章收件。V38 的 FB／IG 共用關鍵字回覆須在獨立 Staging 驗收 `social-webhook`，並確認共用資料庫已就緒及現有 Meta App 指向該入口。兩者均須使用自己專案的 URL。
 
 ## 4. 三平台相同回覆
-在客戶 SQL Editor 設定（以下為範例）：
+以下舊版模板範例用於相容性檢查。V38 統一回覆從共用關鍵字規則讀取內容。
 ```sql
 insert into public.r54_reply_templates(platform,template_key,keyword,reply_text)
 select p,'price','價格','感謝詢問，歡迎私訊了解。'
