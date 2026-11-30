@@ -1,0 +1,17 @@
+name: Meta reply candidate integration
+on:
+  push:
+    branches: [agent01/meta-reply-simplified-candidate]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno test --allow-env supabase/functions/social-webhook/integration_candidate_test.ts
