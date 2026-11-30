@@ -117,7 +117,6 @@ export async function handleRequest(
     task === "facebook_preview"
   ) {
     const valid = mode === "preview" ||
-      (task === "instagram_reply" && mode === "run") ||
       (task === "facebook_preview" && mode === "simulate");
     if (!socialAuthorized || !valid) {
       return json({ error: "preview_only" }, 403);
@@ -135,11 +134,7 @@ export async function handleRequest(
             "content-type": "application/json",
             "authorization": "Bearer " + service,
           },
-          body: JSON.stringify({
-            mode,
-            events: x.events,
-            comment_id: x.comment_id,
-          }),
+          body: JSON.stringify({ mode, events: x.events }),
         }),
       );
     } catch {

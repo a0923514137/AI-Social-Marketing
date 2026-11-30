@@ -1,12 +1,4 @@
-import {
-  deliver,
-  graphDelivery,
-  matchRule,
-  normalize,
-  sendConfigured,
-  sendTargetConfigured,
-  socialDatabase,
-} from "../shared/social.ts";
+import { matchRule, normalize, socialDatabase } from "../shared/social.ts";
 
 export default async function instagramReply(req: Request) {
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -25,33 +17,22 @@ export default async function instagramReply(req: Request) {
       status: 503,
     });
   }
-  const { mode, comment_id: target } = await req.json();
-  if (mode !== "preview" && mode !== "run") {
-    return Response.json({ error: "invalid_mode" }, { status: 400 });
+  const { mode } = await req.json();
+  if (mode !== "preview") {
+    return Response.json({ error: "preview_only", sent: 0, production: "NO_GO" }, {
+      status: 403,
+    });
   }
 
-  if (mode === "run" && !sendConfigured("instagram")) {
-    return Response.json(
-      { error: "send_disabled", sent: 0, production: "NO_GO" },
-      { status: 403 },
-    );
-  }
-  if (mode === "run" && !sendTargetConfigured("instagram", target)) {
-    return Response.json(
-      { error: "single_test_target_required", sent: 0, production: "NO_GO" },
-      { status: 403 },
-    );
-  }
   const db = socialDatabase(base, service);
   let diagnostic: Record<string, unknown> = { stage: "initial" };
   const numeric = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v : null;
   const deadline = Date.now() + 25000;
-  async function graph(path: string, form?: URLSearchParams) {
+  async function graph(path: string) {
     const remaining = deadline - Date.now();
     if (remaining <= 0) throw Error("scan_deadline");
     const response = await fetch("https://graph.facebook.com/v22.0/" + path, {
-      method: form ? "POST" : "GET",
-      body: form,
+      method: "GET",
       headers: { Authorization: "Bearer " + token },
       redirect: "error",
       signal: AbortSignal.timeout(Math.min(8000, remaining)),
@@ -61,9 +42,8 @@ export default async function instagramReply(req: Request) {
   }
 
   try {
-    const [rules, activation, media] = await Promise.all([
+    const [rules, media] = await Promise.all([
       db.rules("instagram").catch(() => { diagnostic = { stage: "rules_rpc", reason: "rpc_failed" }; throw Error("rules_rpc_failed"); }),
-      mode === "run" ? db.activation() : null,
       graph(account + "/media?fields=id&limit=10").catch((e) => { diagnostic = { stage: "media_fetch", reason: e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError") ? "timeout" : "network_or_deadline" }; throw Error("media_fetch_failed"); }),
     ]);
     if (!media.response.ok || !Array.isArray(media.data?.data)) {
@@ -109,27 +89,10 @@ export default async function instagramReply(req: Request) {
         if (!rule) continue;
         matches++;
         matchedIds.push(comment);
-        if (mode !== "run" || comment !== target) continue;
-        const result = await deliver(db, {
-          platform: "instagram",
-          comment,
-          post,
-          activation,
-          timestamp: c.timestamp,
-        }, async () => {
-          const { response, data } = await graph(
-            comment + "/replies",
-            new URLSearchParams({ message: rule.reply_text }),
-          );
-          return graphDelivery(response, data);
-        }).catch(() => "uncertain" as const);
-        outcomes[result]++;
       }
     }
     return Response.json({
-      status: scanFailures || outcomes.failed || outcomes.uncertain
-        ? "partial"
-        : "pass",
+      status: scanFailures ? "partial" : "pass",
       checked,
       matches,
       sends: outcomes.sent,
@@ -139,7 +102,7 @@ export default async function instagramReply(req: Request) {
       comment_fetch_failures: scanFailures,
       matched_comment_ids: matchedIds,
       ...outcomes,
-      preview_only: mode === "preview",
+      preview_only: true,
       production: "NO_GO",
     });
   } catch {
