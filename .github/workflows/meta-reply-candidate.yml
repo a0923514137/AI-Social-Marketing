@@ -31,3 +31,16 @@ jobs:
       - run: psql -h localhost -U postgres -d postgres -f supabase/tests/meta_reply_daily_cap.sql
         env:
           PGPASSWORD: test-only
+
+      - name: Concurrent reservation cap
+        env:
+          PGPASSWORD: test-only
+          PGHOST: localhost
+          PGUSER: postgres
+          PGDATABASE: postgres
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -c "truncate public.r54_reply_claims; update public.social_reply_switch set enabled=true;"
+          seq 1 40 | xargs -P 10 -I '{}' psql -v ON_ERROR_STOP=1 -Atc "select public.social_reserve_reply('facebook','parallel-{}','p',clock_timestamp(),(select activated_at from public.social_reply_switch));" > /tmp/meta-cap-results
+          test "$(grep -c '^t$' /tmp/meta-cap-results)" = 20
+          test "$(psql -Atc "select count(*) from public.r54_reply_claims where platform='facebook'")" = 20
