@@ -150,3 +150,6 @@ Staging 須驗證平台 Webhook、排程及實際資料庫契約。舊版 Meta W
 
 ### 2026-11-30｜Meta API 實際帳號及 FB 輪詢證據
 使用者提供 Graph API Explorer 回傳：me.id=1372124255993564，name=三明治大叔ai保命術，link=https://www.facebook.com/1372124255993564，instagram_business_account.id=17841402364308570，username=sandwichdadhelp。更正先前目標 ID 紀錄，API 使用 1372124255993564；61597062683171 不作 API 設定。subscribed_apps 回傳 App 1678773680381831/feed。me/posts 成功讀取貼文 1372124255993564_2394578218023715 及三則自動化留言。FB 自然 Webhook 未見事件；建議沿用 social-worker 實作唯讀輪詢，再驗收指定單次發送。尚未修改程式、部署或發送；Production NO_GO。
+
+### FB polling delivery candidate
+Commits beae9e5 and f0319f6 connect existing facebook_preview polling to shared deliver/atomic claim for explicit run mode, restricted to Staging and exact configured comment ID, scheduler authorization and existing activation/send gates. Preview remains read-only. No runtime tests, deployment, cron or sends performed. Candidate not accepted; verify with mocked Graph/DB and actual staging read before deployment. Production NO_GO.
