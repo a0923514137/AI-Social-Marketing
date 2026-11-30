@@ -138,3 +138,6 @@ Staging 須驗證平台 Webhook、排程及實際資料庫契約。舊版 Meta W
 - 下一交付順序：① FB/IG 真實 Webhook 收件與指定留言單次回覆；② Telegram 管理者正向 HTTP 操作；③ Threads/YouTube 指定留言單次回覆；④ TikTok 授權與留言串接。
 - 本次僅進行現況讀取與紀錄更新；沒有部署、修改資料庫、開關、排程或真實發送。Production NO_GO。整體 82% 與各平台百分比暫沿用交接估算，不代表可用性驗收。
 - 本對話無獨立子 Agent 啟動工具，未聲稱已平行派工。真實發送及正式啟用仍需明確授權。
+
+### FB/IG 單次發送授權續接
+已取得必要 Staging 修復部署及 FB/IG 各一則指定留言真實回覆授權。統一 Webhook 要求精確目標 ID、環境閘門及資料庫 activation。缺少指定留言 ID，且目前連接工具無 Meta 管理介面或 Edge Secrets 設定能力。未發現具體程式缺陷，不做無效部署。無發送、無開關變更，Production NO_GO，進度估算不變。
