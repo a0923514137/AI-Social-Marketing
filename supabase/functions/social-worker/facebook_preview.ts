@@ -73,9 +73,13 @@ export default async function facebookPreview(req: Request) {
           { status: 502 },
         );
       }
-      const seen = new Set<string>();
+      const candidates = new Map<string, {
+        postId: string;
+        author: unknown;
+        message: unknown;
+        created: unknown;
+      }>();
       const seenPosts = new Set<string>();
-      let checked = 0;
       let matched = 0;
       let missingAuthor = 0;
       let ownComments = 0;
@@ -101,51 +105,82 @@ export default async function facebookPreview(req: Request) {
           Boolean(comments.paging?.next);
         for (const item of comments.data.slice(0, limit)) {
           const id = item?.id;
-          if (typeof id !== "string" || !commentId.test(id) || seen.has(id)) {
+          if (
+            typeof id !== "string" || !commentId.test(id) || candidates.has(id)
+          ) {
             continue;
           }
-          seen.add(id);
-          checked++;
-          const author = item?.from?.id;
-          const knownAuthor = typeof author === "string" &&
-            /^\d+$/.test(author);
-          if (!knownAuthor) missingAuthor++;
-          if (author === page) {
-            ownComments++;
-            continue;
-          }
-          const rule = typeof item.message === "string"
-            ? matchRule(rules, postId, item.message)
-            : undefined;
-          if (!rule) continue;
-          matched++;
-          if (mode !== "run" || id !== comment_id) continue;
-          if (!knownAuthor || typeof item.created_time !== "string") {
-            outcome = "disabled";
-            continue;
-          }
-          outcome = await deliver(db, {
-            platform: "facebook",
-            comment: id,
-            post: postId,
-            timestamp: item.created_time,
-            activation,
-          }, async () => {
-            const sent = await fetch(graph + id + "/comments", {
-              method: "POST",
-              headers,
-              body: new URLSearchParams({ message: rule.reply_text }),
-              redirect: "error",
-              signal: AbortSignal.timeout(8000),
-            });
-            const delivery = graphDelivery(
-              sent,
-              await sent.json().catch(() => null),
-            );
-            replyId = delivery.responseId ?? null;
-            return delivery;
+          candidates.set(id, {
+            postId,
+            author: item.from?.id,
+            message: item.message,
+            created: item.created_time,
           });
         }
+      }
+
+      // Graph can omit authors; provider reply IDs are independent evidence of
+      // our own output. A failed ledger read must not permit a reply.
+      const ownReplyIds = new Set<string>();
+      if (candidates.size > 0) {
+        const query = new URLSearchParams({
+          platform: "eq.facebook",
+          response_id: "in.(" + [...candidates.keys()].join(",") + ")",
+          select: "response_id",
+        });
+        const receipts = await db.rest<{ response_id: string }[]>(
+          "r54_reply_claims?" + query,
+        );
+        if (
+          !Array.isArray(receipts) ||
+          receipts.some((row) => !candidates.has(row?.response_id))
+        ) {
+          throw Error("invalid_facebook_receipts");
+        }
+        for (const row of receipts) ownReplyIds.add(row.response_id);
+      }
+
+      for (const [id, { postId, author, message, created }] of candidates) {
+        const knownAuthor = typeof author === "string" &&
+          /^\d+$/.test(author);
+        if (!knownAuthor) missingAuthor++;
+        if (author === page || ownReplyIds.has(id)) {
+          ownComments++;
+          continue;
+        }
+        const rule = typeof message === "string"
+          ? matchRule(rules, postId, message)
+          : undefined;
+        if (!rule) continue;
+        matched++;
+        if (mode !== "run" || id !== comment_id) continue;
+        // This path is reachable only for the exact operator-configured ID
+        // explicitly supplied in a Staging single-test run.
+        if (typeof created !== "string") {
+          outcome = "disabled";
+          continue;
+        }
+        outcome = await deliver(db, {
+          platform: "facebook",
+          comment: id,
+          post: postId,
+          timestamp: created,
+          activation,
+        }, async () => {
+          const sent = await fetch(graph + id + "/comments", {
+            method: "POST",
+            headers,
+            body: new URLSearchParams({ message: rule.reply_text }),
+            redirect: "error",
+            signal: AbortSignal.timeout(8000),
+          });
+          const delivery = graphDelivery(
+            sent,
+            await sent.json().catch(() => null),
+          );
+          replyId = delivery.responseId ?? null;
+          return delivery;
+        });
       }
 
       const sends = Number(outcome === "sent");
@@ -155,7 +190,7 @@ export default async function facebookPreview(req: Request) {
         posts_discovered: seenPosts.size,
         missing_author: missingAuthor,
         own_comments: ownComments,
-        checked,
+        checked: candidates.size,
         matched,
         sends,
         uncertain: Number(outcome === "uncertain"),

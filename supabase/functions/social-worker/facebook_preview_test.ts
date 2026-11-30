@@ -34,6 +34,8 @@ async function fixture(
     calls: string[];
     posts: unknown[];
     active: boolean;
+    receipts: string[];
+    receiptReadFails: boolean;
   }) => Promise<void>,
 ) {
   const prior = Object.fromEntries(
@@ -43,6 +45,8 @@ async function fixture(
   const state = {
     calls: [] as string[],
     active: true,
+    receipts: [] as string[],
+    receiptReadFails: false,
     posts: [{
       id: "100_10",
       comments: {
@@ -125,6 +129,20 @@ async function fixture(
             return Promise.resolve(Response.json(won));
           }
           case "/rest/v1/r54_reply_claims":
+            if (method === "GET") {
+              equal(url.searchParams.get("platform"), "eq.facebook");
+              equal(url.searchParams.get("select"), "response_id");
+              if (state.receiptReadFails) {
+                return Promise.resolve(Response.json({}, { status: 503 }));
+              }
+              const selected = url.searchParams.get("response_id") ?? "";
+              const ids = selected.slice(4, -1).split(",");
+              return Promise.resolve(Response.json(
+                state.receipts.filter((id) => ids.includes(id)).map((
+                  response_id,
+                ) => ({ response_id })),
+              ));
+            }
             equal(method, "PATCH");
             equal(JSON.parse(String(init?.body)).response_id, "test-reply");
             return Promise.resolve(Response.json([{}]));
@@ -167,14 +185,21 @@ Deno.test("Facebook preview reads nested comments, counts matches and never rese
       body.status,
     ], [1, 3, 2, 1, 1, 0, "partial"]);
     equal(calls.sort(), [
+      "GET /rest/v1/r54_reply_claims",
       "GET /v22.0/me/posts",
       "POST /rest/v1/rpc/social_rules",
     ]);
   });
 });
 
-Deno.test("Facebook explicit run sends the fixed reply once and returns durable receipt", async () => {
-  await fixture(async ({ calls }) => {
+Deno.test("Facebook explicit authorless test sends the fixed reply once and returns durable receipt", async () => {
+  await fixture(async (state) => {
+    state.posts = [{
+      id: "100_10",
+      comments: {
+        data: [{ id: "10_20", message: "自動化", created_time: fresh }],
+      },
+    }];
     const first = await call("run", "10_20");
     const sent = await first.json();
     equal([first.status, sent.outcome, sent.sends, sent.reply_id], [
@@ -191,14 +216,18 @@ Deno.test("Facebook explicit run sends the fixed reply once and returns durable 
       0,
       null,
     ]);
-    equal(calls.filter((x) => x === "POST /v22.0/10_20/comments").length, 1);
+    equal(
+      state.calls.filter((x) => x === "POST /v22.0/10_20/comments").length,
+      1,
+    );
   });
 });
 
-Deno.test("Facebook run rejects bad auth, wrong target, disabled switch and historical or authorless targets", async () => {
+Deno.test("Facebook run rejects bad auth, wrong target, disabled switch and invalid timestamps", async () => {
   await fixture(async (state) => {
     equal((await call("run", "10_20", false)).status, 401);
     equal((await call("run", "10_21")).status, 403);
+    equal((await call("run")).status, 403);
     equal(state.calls, []);
     state.active = false;
     equal((await call("run", "10_20")).status, 403);
@@ -208,10 +237,14 @@ Deno.test("Facebook run rejects bad auth, wrong target, disabled switch and hist
         {
           id: "10_20",
           message: "自動化",
-          from: { id: "200" },
           created_time: baseline,
         },
-        { id: "10_20", message: "自動化", created_time: fresh },
+        {
+          id: "10_20",
+          message: "自動化",
+          created_time: "2099-01-01T00:00:00Z",
+        },
+        { id: "10_20", message: "自動化" },
       ]
     ) {
       state.posts = [{ id: "100_10", comments: { data: [item] } }];
@@ -219,6 +252,36 @@ Deno.test("Facebook run rejects bad auth, wrong target, disabled switch and hist
       const body = await res.json();
       equal([res.status, body.outcome, body.sends], [200, "disabled", 0]);
     }
+    equal(
+      state.calls.some((x) =>
+        x.includes("social_reserve_reply") || x.startsWith("POST /v22")
+      ),
+      false,
+    );
+  });
+});
+
+Deno.test("Facebook skips its own recorded reply and closes on a ledger read failure", async () => {
+  await fixture(async (state) => {
+    state.posts = [{
+      id: "100_10",
+      comments: {
+        data: [{ id: "10_20", message: "自動化", created_time: fresh }],
+      },
+    }];
+    state.receipts = ["10_20"];
+    const preview = await (await call("preview")).json();
+    equal([
+      preview.checked,
+      preview.matched,
+      preview.missing_author,
+      preview.own_comments,
+    ], [1, 0, 1, 1]);
+    const run = await (await call("run", "10_20")).json();
+    equal([run.outcome, run.sends], ["target_not_eligible", 0]);
+    state.receiptReadFails = true;
+    const failed = await call("run", "10_20");
+    equal(failed.status, 502);
     equal(
       state.calls.some((x) =>
         x.includes("social_reserve_reply") || x.startsWith("POST /v22")
