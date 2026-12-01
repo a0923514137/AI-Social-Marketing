@@ -35,5 +35,5 @@ Deno.serve(async(req)=>{
  if(!callback)return json({url:await flow.start(userId,platform)});
  await flow.callback(platform,url.searchParams.get("state"),url.searchParams.get("code"));
  return Response.redirect(site+"?social=connected",303);
- }catch{return callback?Response.redirect(site+"?social=failed",303):json({error:"authorization_unavailable"},503);}
+ }catch(e){const code=e instanceof Error?e.message:"unknown";console.warn("social_oauth_failure",JSON.stringify({platform:url.pathname.endsWith("/threads")?"threads":url.searchParams.get("platform"),stage:callback?"callback":"start",reason:["invalid_code","invalid_state","invalid_or_expired_authorization","provider_request_failed","identity_mismatch","missing_token","missing_long_token","no_verified_accounts","database_error","provider_unconfigured","unconfigured","membership_required"].includes(code)?code:"unexpected"}));return callback?Response.redirect(site+"?social=failed",303):json({error:"authorization_unavailable"},503);}
 });
