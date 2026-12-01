@@ -1,1 +1,10 @@
-const items={"帳號設定":"未來由安全後端完成 FB、IG、Threads 授權。","關鍵字管理":"共用關鍵字及固定回覆。","自動回覆":"須完成授權及有效會員資格才可啟用。","Threads 海巡":"沿用既有掃描功能。","Telegram 管理":"管理者通知及指令。","會員方案":"首次註冊免費 30 天，到期後需有效月租資格；目前未開放。","執行紀錄":"未來顯示各平台執行結果。","安裝教學":"沿用中文安裝精靈的逐步指引。"};for(const [name,description] of Object.entries(items)){const b=document.createElement("button");b.textContent=name;b.onclick=()=>document.querySelector("#detail").textContent=description;document.querySelector("#nav").append(b)}if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});
+import {login,loadMembership,membership} from "./member.mjs";
+import {listAccounts,listRules,saveRule} from "./post-rules.mjs";
+const $=id=>document.getElementById(id), status=t=>{$("detail").textContent=t;};
+const client=globalThis.customerAppClient; // Trusted deployment bootstrap must inject configured Supabase SDK client.
+async function refresh(){if(!client)return status("尚未設定登入服務");const row=await loadMembership(client);$("member").textContent=({trial:"免費體驗中",paid:"月租有效",expired:"會員已到期",blocked:"尚未登入或已停用"})[membership(row)];$("rules").hidden=!row;if(!row)return;const accounts=await listAccounts(client);$("account").replaceChildren(...accounts.map(a=>new Option(a.platform+" / "+a.account_id,JSON.stringify(a))));$("save").disabled=!accounts.length||!["trial","paid"].includes(membership(row));$("ruleList").replaceChildren(...(await listRules(client)).map(r=>{const li=document.createElement("li");li.textContent=r.platform+" / "+r.post_id+" / "+r.keyword+" / "+(r.enabled?"啟用":"停用");return li;}));}
+const run=fn=>async()=>{try{await fn();}catch{status("操作未完成，請確認登入、會員資格及服務設定。");}};
+for(const [id,p] of [["line","custom:line"],["google","google"]]){$(id).disabled=!client;$(id).onclick=run(()=>login(client,p));}
+$("logout").disabled=!client;$("logout").onclick=run(async()=>{const r=await client.auth.signOut();if(r.error)throw r.error;await refresh();});
+$("rules").onsubmit=e=>{e.preventDefault();void run(async()=>{await saveRule(client,{...JSON.parse($("account").value),post_id:$("post").value,keyword:$("keyword").value,reply:$("reply").value,enabled:$("enabled").checked});await refresh();status("規則已儲存");})();};
+void run(refresh)();if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});

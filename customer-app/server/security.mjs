@@ -1,0 +1,9 @@
+// Server only. Never import from the PWA.
+const enc=new TextEncoder(),dec=new TextDecoder();
+const b64=b=>btoa(String.fromCharCode(...b));
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+function aad(scope,version){if(!scope?.user_id||!scope.platform||!scope.account_id||!version)throw Error("missing scope");return enc.encode(JSON.stringify([scope.user_id,scope.platform,scope.account_id,version]));}
+async function key(raw){if(!(raw instanceof Uint8Array)||raw.length!==32)throw Error("invalid encryption key");return crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt","decrypt"]);}
+export async function seal(token,scope,version,raw){if(typeof token!=="string"||!token||token.length>8192)throw Error("invalid token");const iv=crypto.getRandomValues(new Uint8Array(12));const data=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:aad(scope,version)},await key(raw),enc.encode(token));return {ciphertext:b64(iv)+"."+b64(new Uint8Array(data)),key_version:version};}
+export async function unseal(row,scope,raw){const [iv,data,...extra]=row.ciphertext.split(".");if(extra.length||bytes(iv).length!==12)throw Error("invalid envelope");return dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes(iv),additionalData:aad(scope,row.key_version)},await key(raw),bytes(data)));}
+export async function guardedSend(db,scope,send){if(!scope?.user_id||!scope.platform||!scope.account_id)throw Error("missing scope");const account=await db.from("app_social_accounts").select("user_id").eq("user_id",scope.user_id).eq("platform",scope.platform).eq("account_id",scope.account_id).maybeSingle();if(account.error||account.data?.user_id!==scope.user_id)return {status:"blocked_account"};const r=await db.rpc("app_active",{p_user:scope.user_id,p_product:"social_auto"});if(r.error||r.data!==true)return {status:"blocked_membership"};return await send();}
