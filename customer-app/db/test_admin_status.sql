@@ -1,0 +1,20 @@
+begin;
+insert into auth.users(id,is_anonymous) values ('11111111-1111-4111-8111-111111111111',false),('22222222-2222-4222-8222-222222222222',false);
+insert into app_private.app_admins values ('11111111-1111-4111-8111-111111111111');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',true);
+do $$ begin
+if public.app_is_admin() then raise exception 'admin leak'; end if;
+begin perform public.app_members_page(0); raise exception 'list allowed'; exception when insufficient_privilege then null; end;
+begin perform public.app_set_status('22222222-2222-4222-8222-222222222222',true,'test'); raise exception 'status allowed'; exception when insufficient_privilege then null; end;
+end $$;
+select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
+do $$ begin if (select count(*) from public.app_members_page(0))<2 then raise exception 'list failed'; end if; end $$;
+select public.app_set_status('22222222-2222-4222-8222-222222222222',true,'test');
+select set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',true);
+do $$ begin if public.app_active('22222222-2222-4222-8222-222222222222','social_auto') then raise exception 'suspension failed'; end if; end $$;
+select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
+select public.app_set_status('22222222-2222-4222-8222-222222222222',false,'restore');
+reset role;
+do $$ begin if (select count(*) from app_private.status_log where user_id='22222222-2222-4222-8222-222222222222')<>2 then raise exception 'audit failed'; end if; if not public.app_active('22222222-2222-4222-8222-222222222222','social_auto') then raise exception 'restore failed'; end if; end $$;
+rollback;
