@@ -1,0 +1,11 @@
+import {handler} from "./handler.mjs";
+import assert from "node:assert/strict";
+import {test} from "node:test";
+const req=()=>new Request("https://example.com",{headers:{authorization:"Bearer test"}});
+const id="U"+"a".repeat(32);
+const valid={client_id:"2012904849",expires_in:100,scope:"profile"};
+const mock=(v,u)=>async url=>Response.json(url.includes("/verify?")?v:u);
+test("maps verified identity",async()=>{const r=await handler(mock(valid,{userId:id,displayName:"test"}))(req());assert.equal(r.status,200);assert.equal((await r.json()).sub,id);});
+test("rejects foreign channel",async()=>assert.equal((await handler(mock({...valid,client_id:"other"},{userId:id}))(req())).status,401));
+test("rejects missing identity",async()=>assert.equal((await handler(mock(valid,{}))(req())).status,502));
+test("rejects missing token",async()=>assert.equal((await handler(()=>{throw Error()})(new Request("https://example.com"))).status,401));
