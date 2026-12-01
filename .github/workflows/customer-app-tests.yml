@@ -1,0 +1,17 @@
+name: Customer PWA candidate tests
+on:
+  push:
+    branches: [customer-app-v1]
+    paths: ['customer-app/**', '.github/workflows/customer-app-tests.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test customer-app/member.test.mjs

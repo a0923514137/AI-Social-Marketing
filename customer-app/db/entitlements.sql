@@ -1,0 +1,33 @@
+begin;
+create table public.app_members (user_id uuid primary key references auth.users(id), created_at timestamptz not null default now());
+create table public.app_products (code text primary key);
+insert into public.app_products values ('social_auto');
+create table public.app_subscriptions (user_id uuid not null references public.app_members(user_id), product_code text not null references public.app_products(code), trial_started_at timestamptz not null default now(), trial_ends_at timestamptz not null default (now()+interval '720 hours'), paid_until timestamptz, revoked boolean not null default false, primary key(user_id,product_code));
+create table public.app_keywords (user_id uuid not null references public.app_members(user_id), id uuid not null default gen_random_uuid(), keyword text not null check(length(keyword) between 1 and 100), reply text not null check(length(reply) between 1 and 2000), primary key(user_id,id));
+alter table public.app_members enable row level security;
+alter table public.app_products enable row level security;
+alter table public.app_subscriptions enable row level security;
+alter table public.app_keywords enable row level security;
+revoke all on public.app_members,public.app_products,public.app_subscriptions,public.app_keywords from public,anon,authenticated;
+grant select on public.app_members,public.app_subscriptions to authenticated;
+grant select,insert,update,delete on public.app_keywords to authenticated;
+grant all on public.app_members,public.app_products,public.app_subscriptions,public.app_keywords to service_role;
+create policy member_self on public.app_members for select to authenticated using(user_id=(select auth.uid()));
+create policy subscription_self on public.app_subscriptions for select to authenticated using(user_id=(select auth.uid()));
+create function public.app_active(p_user uuid,p_product text) returns boolean language sql stable security invoker set search_path='' as $$ select exists(select 1 from public.app_subscriptions where user_id=p_user and product_code=p_product and not revoked and greatest(trial_ends_at,paid_until)>now()) $$;
+revoke all on function public.app_active(uuid,text) from public,anon;
+grant execute on function public.app_active(uuid,text) to authenticated,service_role;
+create policy keyword_read on public.app_keywords for select to authenticated using(user_id=(select auth.uid()));
+create policy keyword_insert on public.app_keywords for insert to authenticated with check(user_id=(select auth.uid()) and public.app_active(user_id,'social_auto'));
+create policy keyword_update on public.app_keywords for update to authenticated using(user_id=(select auth.uid()) and public.app_active(user_id,'social_auto')) with check(user_id=(select auth.uid()) and public.app_active(user_id,'social_auto'));
+create policy keyword_delete on public.app_keywords for delete to authenticated using(user_id=(select auth.uid()) and public.app_active(user_id,'social_auto'));
+create schema if not exists app_private;
+revoke all on schema app_private from public,anon,authenticated;
+create function app_private.new_member() returns trigger language plpgsql security definer set search_path='' as $$ begin
+if new.is_anonymous is not true then
+insert into public.app_members(user_id) values(new.id) on conflict do nothing;
+insert into public.app_subscriptions(user_id,product_code) values(new.id,'social_auto') on conflict do nothing;
+end if; return new; end $$;
+revoke all on function app_private.new_member() from public,anon,authenticated;
+create trigger app_new_member after insert on auth.users for each row execute function app_private.new_member();
+commit;
