@@ -3,10 +3,21 @@ GUIDES={
 2: ("Supabase 申請教學", """1. 開啟專案管理網站，註冊或登入 Supabase。
 2. 建立自己的 Organization 與 New project，設定資料庫密碼並妥善保管，等待專案就緒。請使用獨立新專案。
 3. 進入專案 Settings → General，複製 Reference ID（20 字元）；也可從 dashboard/project/ 後方取得。
-4. 開啟 Access Tokens 頁面，選 Generate new token，名稱可填 customer-install，設定適當效期並複製 Token。
-5. 將 Reference ID 和 Access Token 貼入本頁，點選唯讀驗證。
+4. 開啟 Access Tokens → Generate new token，名稱填 customer-install，效期建議 7 天（安裝後可撤銷）。
+5. Resources：只選擇剛建立的客戶專案，不選整個 Organization 或所有專案。
+6. Permissions：先選 No access，再逐一展開分類，設定以下四項：
+【Project】Project settings → Read only（讀取專案資訊）。
+【Database】Database → Read and write（初始化資料表、SQL、Vault 與排程）。
+【Application services】Edge Functions → Read and write（部署與查驗函式）；Edge function secrets → Read and write（讀取名稱、寫入憑證）。
+【Infrastructure and delivery】全部維持 No access。
+【Account and organization】全部維持 No access。
+其他項目也維持 No access；不需 Migrations、API keys、API key secrets、Auth、Storage 或帳務權限。本版透過 SQL query API 初始化，anon JWT 由客戶手動提供。
+7. 檢查 Review 畫面，確認只有單一專案與上述四項權限。產生 Token 後立即複製，勿分享。
+8. 如果收到 HTTP 403，請確認專案範圍、帳號角色及上述四項權限；權限無法直接修改時，建立替代 Token。不要改用全帳號 Legacy Token。
+9. 進入 Database → Extensions，確認 pg_cron、pg_net、supabase_vault 可用；未啟用時依後台提示處理。
+10. 將 Reference ID 和 Access Token 貼入本頁，點選唯讀驗證。
 注意：Access Token 不是 anon key 或 service_role key。不要傳給他人。專案需具備 pg_cron、pg_net、Vault；若未啟用，請到 Database → Extensions 檢查。""",
-[("開啟 Supabase 專案管理","https://supabase.com/dashboard/projects"),("申請 Access Token","https://supabase.com/dashboard/account/tokens")]),
+[("開啟 Supabase 專案管理","https://supabase.com/dashboard/projects"),("申請 Access Token","https://supabase.com/dashboard/account/tokens"),("官方 Token 權限對照表","https://supabase.com/docs/guides/platform/personal-access-tokens")]),
 3: ("Facebook／IG 申請教學", """1. 建立 Facebook 粉絲專頁，將 Instagram 切換為專業帳號（商業），並在 Meta Business Suite 連結粉專。
 2. 到 Meta Developers 建立應用程式，加入適用的 Facebook Login、Instagram API、Webhooks 使用案例或產品。
 3. 在 App settings → Basic 取得 App Secret；不要使用 App ID 代替。
