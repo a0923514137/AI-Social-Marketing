@@ -22,7 +22,7 @@ GUIDES={
 2. 到 Meta Developers 建立應用程式，加入適用的 Facebook Login、Instagram API、Webhooks 使用案例或產品。
 3. 在 App settings → Basic 取得 App Secret；不要使用 App ID 代替。
 4. 使用 Graph API Explorer 選自己的 App，取得使用者授權，包含 pages_show_list、pages_read_engagement、pages_read_user_content、pages_manage_engagement、pages_manage_metadata、instagram_basic、instagram_manage_comments 等適用權限。
-5. 查詢 /me/accounts?fields=id,name,access_token,instagram_business_account，找到自己的粉專，複製 Page ID 與 Page Access Token；IG Business ID 取自 instagram_business_account.id。
+5. 將 Graph API Explorer 取得的 Facebook 使用者 Token 貼入本頁「讀取粉專及綁定 IG」，選擇自己的粉專，軟體自動填入 Page ID、Page Token、IG ID、Username 及候選 IG Token。若超過 100 個粉專，請使用手動欄位。
 6. IG Username 填帳號名稱（不含 @）。IG Access Token 使用同一 Facebook Login 整合路徑下可讀取及管理該 IG 帳號的有效 Token；不要混用 Instagram Login 的 Token。
 7. Webhook Verify Token 可用下方產生按鈕；部署後需在 Meta Webhooks 設定 callback、相同 Verify Token，訂閱 Page feed 與 Instagram comments，並確認帳號訂閱。
 正式對外使用可能需要 App Review、進階存取及商業驗證；開發模式通常僅限 App 角色及測試資產。""",
@@ -31,13 +31,13 @@ GUIDES={
 2. 到 Meta Developers 建立支援 Threads API 的 App，設定 Threads 使用案例。
 3. 在 App 的 Threads API 設定中加入測試帳號（如適用），並由該帳號接受邀請。
 4. 使用 App 提供的 Token 產生流程或官方 OAuth 流程，授權 threads_basic、threads_read_replies、threads_manage_replies 等適用權限。
-5. 取得 Threads 使用者 Access Token，貼入本頁；不要填 App Secret。依官方流程換取長效 Token 並注意到期時間。
+5. 取得 Threads 使用者 Access Token，貼入本頁並按「驗證 Threads 帳號」；不要填 App Secret。依官方流程換取長效 Token 並注意到期時間。
 其他帳號貼文搜尋能力與正式使用取決於 App 權限及審查。""",
 [("Meta Developers","https://developers.facebook.com/apps/"),("Threads API 官方文件","https://developers.facebook.com/docs/threads/")]),
 5: ("Telegram 申請教學", """1. 在 Telegram 開啟官方 @BotFather，輸入 /newbot，依提示設定名稱與以 bot 結尾的 username。
 2. 複製 BotFather 發給你的 Bot Token，貼入本頁。
 3. 開啟自己新建的 Bot，按 Start 並傳送一則訊息。
-4. 使用官方 Bot API getUpdates 查詢新 Bot 的待處理訊息（須尚未設定 Webhook）。在自己電腦上使用可信的 API 工具呼叫 https://api.telegram.org/bot你的Token/getUpdates，從自己的私人訊息取得 message.from.id 與 message.chat.id，分別填入管理者 ID 與 Chat ID。不要將含 Token 的網址分享給他人。
+4. 按本頁「取得私人聊天室及管理者 ID」，選擇自己的私人帳號，軟體自動填入兩個 ID 及產生 Webhook Secret。
 5. Webhook Secret 可用下方產生按鈕。不要共用 Bot 或覆蓋既有 Webhook。
 本安裝版建議使用私人聊天室，僅管理者操作。""",
 [("開啟 BotFather","https://t.me/BotFather"),("Telegram Bot 官方教學","https://core.telegram.org/bots/tutorial")]),

@@ -3,8 +3,20 @@ import sys
 import secrets
 import html
 from setup_guides import GUIDES
+from account_discovery import discover_meta, discover_threads, discover_telegram
+
+class DiscoveryTask(QThread):
+    result=Signal(object)
+    def __init__(self,fn,token,parent=None):
+        super().__init__(parent);self.fn=fn;self.token=token
+    def run(self):
+        try: self.result.emit((True,self.fn(self.token)))
+        except (ValueError,RuntimeError) as e: self.result.emit((False,str(e)))
+        except Exception: self.result.emit((False,'帳號讀取失敗'))
+        finally: self.token=''
+
 from PySide6.QtWidgets import (QApplication,QWidget,QHBoxLayout,QVBoxLayout,QLabel,
-    QListWidget,QStackedWidget,QPushButton,QLineEdit,QFormLayout,QMessageBox,QScrollArea,QTextBrowser)
+    QListWidget,QStackedWidget,QPushButton,QLineEdit,QFormLayout,QMessageBox,QScrollArea,QTextBrowser,QInputDialog)
 from PySide6.QtCore import Qt, QThread, Signal
 from project_check import check_project
 from install_service import install, validate, KEYS
@@ -107,6 +119,17 @@ class Wizard(QWidget):
                 else: form.addRow(name,field)
                 self.fields.append(field)
             v.addLayout(form)
+            if i==3:
+                self.meta_user=QLineEdit();self.meta_user.setEchoMode(QLineEdit.EchoMode.Password);self.meta_user.setPlaceholderText('貼上 Facebook 使用者 Token（Graph API Explorer）');v.addWidget(self.meta_user)
+                button=QPushButton('讀取粉專及綁定 IG');button.clicked.connect(lambda:self.discover('meta'));v.addWidget(button)
+            if i==4:
+                button=QPushButton('驗證 Threads 帳號');button.clicked.connect(lambda:self.discover('threads'));v.addWidget(button)
+            if i==5:
+                button=QPushButton('取得私人聊天室及管理者 ID');button.clicked.connect(lambda:self.discover('telegram'));v.addWidget(button)
+            if i in (3,4,5):
+                status=QLabel('尚未讀取帳號');status.setWordWrap(True);v.addWidget(status)
+                if not hasattr(self,'discovery_status'):self.discovery_status={}
+                self.discovery_status[{3:'meta',4:'threads',5:'telegram'}[i]]=status
             if i==2:
                 self.check_button=QPushButton('驗證 Supabase 專案（唯讀）')
                 self.check_button.clicked.connect(self.start_check)
@@ -137,6 +160,34 @@ class Wizard(QWidget):
         self.next.clicked.connect(lambda:self.nav.setCurrentRow(min(self.stack.count()-1,self.nav.currentRow()+1)))
         self.nav.currentRowChanged.connect(self.change)
         self.nav.setCurrentRow(0)
+    def discover(self,kind):
+        if self.task and self.task.isRunning():return
+        fn,field={'meta':(discover_meta,self.meta_user),'threads':(discover_threads,self.named_fields['Threads Access Token']),'telegram':(discover_telegram,self.named_fields['Bot Token'])}[kind]
+        for f in self.fields+[self.meta_user,self.anon]:f.setEnabled(False)
+        self.task=DiscoveryTask(fn,field.text().strip(),self)
+        self.task.result.connect(lambda r:self.show_discovery(kind,r))
+        self.task.finished.connect(self.finish_discovery)
+        self.task.start()
+    def finish_discovery(self):
+        for f in self.fields+[self.meta_user,self.anon]:f.setEnabled(True)
+        self.meta_user.clear()
+    def show_discovery(self,kind,result):
+        ok,data=result;status=self.discovery_status[kind]
+        if not ok:status.setText(data);return
+        if kind=='threads':status.setText('帳號：'+data);return
+        labels=[r['label']+' ('+r['Facebook Page ID']+')' for r in data] if kind=='meta' else [name+' ('+uid+')' for uid,name in data.items()]
+        selected,accepted=QInputDialog.getItem(self,'確認帳號','請選擇自己的帳號',labels,0,False)
+        if not accepted:return
+        index=labels.index(selected)
+        if kind=='meta':
+            for key,value in data[index].items():
+                if key!='label':self.named_fields[key].setText(value)
+            self.named_fields['Webhook Verify Token'].setText(secrets.token_urlsafe(32))
+        else:
+            uid=list(data)[index]
+            for key in ('管理者 ID','Chat ID'):self.named_fields[key].setText(uid)
+            self.named_fields['Webhook Secret'].setText(secrets.token_urlsafe(32))
+        status.setText('已選擇：'+selected+'；仍須完整授權驗收')
     def start_setup(self,apply):
         if self.task and self.task.isRunning(): return
         if not self.verified: self.setup_status.setText("請先重新驗證 Supabase");return
@@ -201,6 +252,7 @@ class Wizard(QWidget):
             return
         for field in self.fields: field.clear()
         self.anon.clear()
+        self.meta_user.clear()
         event.accept()
     def change(self,i):
         self.stack.setCurrentIndex(i)
