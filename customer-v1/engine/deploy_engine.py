@@ -17,7 +17,8 @@ EXPECTED = frozenset(("r54_reply_claims","r54_reply_controls","social_admin_draf
 def missing_functions(functions):
     return tuple(n for n in FUNCTIONS if n not in {f["slug"] for f in functions})
 
-ROOT = Path(__file__).resolve().parents[1]
+import sys
+ROOT = Path(sys._MEIPASS) if getattr(sys, 'frozen', False) else Path(__file__).resolve().parents[1]
 SCHEMA = "5e192938e8b72dbb99409367b4fdd09d"
 BLOBS = {"social-admin":"3ff7b4d058df58ecfa69c1ccef915504ee983609","social-webhook":"f6e7ed1a534fc75b990775a8e3b6358ae158831f","social-worker":"e9b5cd08190d4af86ced5af4cc4bb607c78b5603"}
 FINGERPRINT_SQL = """select md5(jsonb_build_object('columns',(select jsonb_agg(to_jsonb(c) order by table_name,ordinal_position) from information_schema.columns c where table_schema='public'),'constraints',(select jsonb_agg(jsonb_build_array(r.relname,k.conname,pg_get_constraintdef(k.oid)) order by r.relname,k.conname) from pg_constraint k join pg_class r on r.oid=k.conrelid join pg_namespace n on n.oid=r.relnamespace where n.nspname='public'),'functions',(select jsonb_agg(pg_get_functiondef(p.oid) order by p.proname,p.oid) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname like 'social_%'),'rls',(select jsonb_agg(jsonb_build_array(c.relname,c.relrowsecurity,c.relforcerowsecurity) order by c.relname) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r'))::text) as fingerprint;"""

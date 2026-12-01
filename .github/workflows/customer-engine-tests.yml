@@ -5,6 +5,7 @@ on:
     paths:
       - 'customer-v1/engine/**'
       - 'customer-v1/candidate/**'
+      - 'customer-v1/schema/**'
       - '.github/workflows/customer-engine-tests.yml'
   workflow_dispatch:
 permissions:

@@ -44,5 +44,6 @@ def install(ref,token,values):
     c.call("POST","/secrets",[{"name":k,"value":v} for k,v in settings.items()])
     if not set(settings).issubset({x["name"] for x in c.call("GET","/secrets")}):
         raise RuntimeError("憑證清單驗證失敗")
-    inspect(c)
+    if len(inspect(c)) != 3:
+        raise RuntimeError("核心 Function 清單不完整")
     return "核心部署及憑證名稱驗證完成；尚未驗證社群授權、Webhook 或排程。"

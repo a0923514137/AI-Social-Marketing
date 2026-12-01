@@ -124,7 +124,7 @@ class Wizard(QWidget):
         self.nav.setCurrentRow(0)
     def start_setup(self,apply):
         if self.task and self.task.isRunning(): return
-        if not self.verified: self.setup_status.setText("請先驗證 Supabase 並重新輸入社群憑證");return
+        if not self.verified: self.setup_status.setText("請先重新驗證 Supabase");return
         ref,token=(f.text().strip() for f in self.project_fields)
         values=dict(zip(KEYS,(f.text().strip() for f in self.social_fields)))
         if apply and QMessageBox.question(self,"確認設定","將設定 Telegram Webhook 並建立停用排程，確定？")!=QMessageBox.StandardButton.Yes:return
@@ -161,8 +161,7 @@ class Wizard(QWidget):
         self.verified=False
         self.check_button.setEnabled(True)
         self.check_status.setText("請重新驗證專案")
-        for f in self.social_fields: f.clear()
-        self.project_fields[1].clear()
+        # Retain masked values in memory for the next setup step; clear on close.
     def start_check(self):
         if self.task and self.task.isRunning(): return
         self.verified=False
