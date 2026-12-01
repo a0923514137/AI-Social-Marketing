@@ -1,0 +1,4 @@
+create function public.app_store_oauth_state(p_record jsonb) returns void language sql security invoker set search_path='' as $$ insert into app_private.social_oauth_states(state_hash,user_id,platform,expires_at) values(p_record->>'state_hash',(p_record->>'user_id')::uuid,p_record->>'platform',(p_record->>'expires_at')::timestamptz) $$;
+create function public.app_consume_oauth_state(p_hash text,p_platform text) returns table(user_id uuid,platform text) language sql security invoker set search_path='' as $$ select * from app_private.consume_social_oauth_state(p_hash,p_platform) $$;
+revoke all on function public.app_store_oauth_state(jsonb),public.app_consume_oauth_state(text,text) from public,anon,authenticated;
+grant execute on function public.app_store_oauth_state(jsonb),public.app_consume_oauth_state(text,text) to service_role;
