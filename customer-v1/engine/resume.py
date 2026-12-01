@@ -4,8 +4,10 @@ from api_probe import REF
 EXPECTED = frozenset(("r54_reply_claims","r54_reply_controls","social_admin_drafts","social_admin_updates","social_comment_notifications","social_keyword_posts","social_keywords","social_notification_switch","social_reply_switch"))
 FUNCTIONS = {"social-admin":False,"social-webhook":False,"social-worker":True}
 
-def classify(ref, tables, functions, schema_verified=False):
-    if ref != REF:
+def classify(ref, tables, functions, schema_verified=False, *, expected_ref=REF):
+    # The caller must bind expected_ref to its independently verified project.
+    import re
+    if not re.fullmatch(r"[a-z0-9]{20}", expected_ref) or ref != expected_ref:
         raise ValueError("Wrong project")
     tables = frozenset(tables)
     if not tables:
