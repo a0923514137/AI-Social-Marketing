@@ -58,9 +58,17 @@ Deno.serve(req => new Response(check(req.headers.get("x-probe"),Deno.env.get("{k
         if query(c,f"select (select count(*) from vault.secrets where name='{vault}')+(select count(*) from cron.job where jobname='{job}') as n")!=[{"n":0}] or any(x.get("name")==key for x in c.call("GET","/secrets")):
             raise RuntimeError("Cleanup verification failed: "+tag)
         after=inspect(c)
+        def identity(rows):
+            fields=("slug","id","ezbr_sha256","verify_jwt","status","entrypoint_path")
+            for f in rows:
+                if any(f.get(k) is None for k in fields):
+                    raise RuntimeError("Core identity evidence incomplete")
+            return sorted(tuple(f[k] for k in fields) for f in rows)
+        if identity(after)!=identity(baseline):
+            raise RuntimeError("Core identity or deployed artifact changed")
         if sorted((f["slug"],f.get("version")) for f in after)!=sorted((f["slug"],f.get("version")) for f in baseline):
-            raise RuntimeError("Core inventory changed")
-        print("PASS: temporary resources removed; core versions unchanged",flush=True)
+            print("NOTE: core version counters changed; artifact identity unchanged",flush=True)
+        print("PASS: temporary resources removed; core artifact identity unchanged",flush=True)
 
 if __name__=="__main__":
     try:
