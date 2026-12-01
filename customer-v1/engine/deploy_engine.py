@@ -17,6 +17,8 @@ FINGERPRINT_SQL = """select md5(jsonb_build_object('columns',(select jsonb_agg(t
 
 def bundle(name):
     raw = (ROOT / "candidate" / (name+".json")).read_bytes()
+    # Git stores reviewed JSON as LF; Windows checkout may use CRLF.
+    raw = raw.replace(b"\r\n", b"\n")
     digest = hashlib.sha1(("blob "+str(len(raw))+"\\0").encode().replace(b"\\0",b"\x00")+raw).hexdigest()
     if digest != BLOBS[name]:
         raise RuntimeError("Bundle differs from reviewed source")
