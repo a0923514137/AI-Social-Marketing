@@ -1,30 +1,28 @@
 """Temporary deployment probe; never sends social messages."""
+import argparse
 import getpass
+import re
 import io
 import zipfile
 import uuid
 import json
 import urllib.request
 import urllib.error
-from api_probe import Client, BASE
+from api_probe import Client
 from deploy_engine import inspect
 
 def request(c,method,path,body=None,ctype="application/json"):
-    req=urllib.request.Request(BASE+path,data=body,method=method,headers={"Authorization":"Bearer "+c.token,"Content-Type":ctype})
+    if not ((method == "POST" and re.fullmatch(r"/functions/deploy\?slug=customer-probe-[0-9a-f]{16}", path)) or
+            (method == "DELETE" and re.fullmatch(r"/functions/customer-probe-[0-9a-f]{16}", path))):
+        raise ValueError("Probe endpoint not allowed")
+    req=urllib.request.Request(c.base+path,data=body,method=method,headers={"Authorization":"Bearer "+c.token,"Content-Type":ctype})
     try:
         with c.opener.open(req,timeout=120) as res:
             return res.status
     except urllib.error.HTTPError as e:
-        raw=e.read(8192).decode("utf-8","replace")
-        try:
-            parsed=json.loads(raw)
-            detail=str(parsed.get("message",parsed.get("error","Unknown API error"))) if isinstance(parsed,dict) else "Unexpected error format"
-        except ValueError:
-            detail="Non-JSON API error"
-        detail=detail.replace(c.token,"[REDACTED]")
-        import re
-        detail=re.sub(r"sbp_[A-Za-z0-9_-]+","[REDACTED]",detail)
-        raise RuntimeError(method+" HTTP "+str(e.code)+": "+detail[:600]) from None
+        raise RuntimeError(method+" HTTP "+str(e.code)) from None
+    except (urllib.error.URLError, TimeoutError):
+        raise RuntimeError("Network error; remote state unknown") from None
 
 def run(c):
     inspect(c)
@@ -54,10 +52,19 @@ def run(c):
     inspect(c)
 
 if __name__=="__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project-ref", required=True)
+    parser.add_argument("--apply-probe", action="store_true", help="Allow temporary function deployment and cleanup")
+    args=parser.parse_args()
     try:
         token=getpass.getpass("Supabase access token: ").strip()
         if not token: raise RuntimeError("Missing token")
-        run(Client(token))
+        client=Client(token,args.project_ref)
+        if args.apply_probe:
+            run(client)
+        else:
+            inspect(client)
+            print("PASS: read-only project inspection; deployment skipped")
     except Exception as e:
         print("FAIL:",str(e) if isinstance(e,RuntimeError) else type(e).__name__)
         raise SystemExit(1)
