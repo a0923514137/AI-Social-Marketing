@@ -11,7 +11,7 @@ Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response(null,{headers});
  const url=new URL(req.url), callback=req.method==="GET";
  try{
- const platform=url.searchParams.get("platform")||"";
+ const platform=(url.pathname.endsWith("/threads")?"threads":url.searchParams.get("platform"))||"";
  if(!["facebook","instagram","threads"].includes(platform))return json({error:"invalid_platform"},400);
  const service=createClient(env("SUPABASE_URL"),env("SUPABASE_SERVICE_ROLE_KEY"),{auth:{persistSession:false}});
  const rpc=async(name:string,args:Record<string,unknown>)=>{const r=await service.rpc(name,args);if(r.error)throw Error("database_error");return r.data;};
@@ -25,7 +25,7 @@ Deno.serve(async(req)=>{
  const prefix=platform==="threads"?"THREADS":"META";
  const key=Uint8Array.from(atob(env("SOCIAL_TOKEN_ENCRYPTION_KEY")),c=>c.charCodeAt(0));
  if(key.length!==32)throw Error("unconfigured");
- const adapter=metaAdapter(platform,{id:env(prefix+"_APP_ID"),secret:env(prefix+"_APP_SECRET"),redirect:base+"?platform="+platform,version:env("META_GRAPH_VERSION")});
+ const adapter=metaAdapter(platform,{id:env(prefix+"_APP_ID"),secret:env(prefix+"_APP_SECRET"),redirect:platform==="threads"?base+"/threads":base+"?platform="+platform,version:env("META_GRAPH_VERSION")});
  const flow=oauthFlow({key,providers:{[platform]:adapter},db:{
  active:async(u:string)=>await rpc("app_active",{p_user:u,p_product:"social_auto"})===true,
  storeState:async(r:unknown)=>rpc("app_store_oauth_state",{p_record:r}),
