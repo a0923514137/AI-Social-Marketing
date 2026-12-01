@@ -37,7 +37,7 @@ def run(c):
         z.writestr("index.ts",'Deno.serve(() => new Response("probe-only", {status: 200}));')
     boundary=uuid.uuid4().hex
     meta=json.dumps({"name":name,"entrypoint_path":"index.ts","verify_jwt":True}).encode()
-    body=(f'--{boundary}\r\nContent-Disposition: form-data; name="metadata"\r\nContent-Type: application/json\r\n\r\n'.encode()+meta+b"\r\n"+f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="function.zip"\r\nContent-Type: application/zip\r\n\r\n'.encode()+buf.getvalue()+f"\r\n--{boundary}--\r\n".encode())
+    body=(f'--{boundary}\r\nContent-Disposition: form-data; name="metadata"\r\nContent-Type: application/json\r\n\r\n'.encode()+meta+b"\r\n"+f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="index.ts"\r\nContent-Type: application/typescript\r\n\r\n'.encode()+b'Deno.serve(() => new Response("probe-only", {status: 200}));'+f"\r\n--{boundary}--\r\n".encode())
     try:
         if request(c,"POST","/functions/deploy?slug="+name,body,"multipart/form-data; boundary="+boundary)!=201:
             raise RuntimeError("Unexpected deployment status")
