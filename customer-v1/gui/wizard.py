@@ -5,6 +5,18 @@ from PySide6.QtWidgets import (QApplication,QWidget,QHBoxLayout,QVBoxLayout,QLab
 from PySide6.QtCore import Qt, QThread, Signal
 from project_check import check_project
 from install_service import install, validate, KEYS
+from platform_setup import prepare
+
+class SetupTask(QThread):
+    result=Signal(object)
+    def __init__(self,ref,token,values,anon,apply,parent=None):
+        super().__init__(parent);self.args=(ref,token,values,anon,apply)
+    def run(self):
+        try: self.result.emit((True,prepare(*self.args)))
+        except (ValueError,RuntimeError) as e: self.result.emit((False,str(e)))
+        except Exception: self.result.emit((False,'設定失敗；請檢查遠端狀態'))
+        finally: self.args=()
+
 
 class InstallTask(QThread):
     result=Signal(object)
@@ -90,6 +102,11 @@ class Wizard(QWidget):
                 self.install_button=QPushButton("開始核心安裝");self.install_button.setEnabled(False);v.addWidget(self.install_button)
                 self.install_button.clicked.connect(self.start_install)
                 self.install_status=QLabel("尚未安裝");self.install_status.setWordWrap(True);v.addWidget(self.install_status)
+            if i==8:
+                self.anon=QLineEdit();self.anon.setEchoMode(QLineEdit.EchoMode.Password);self.anon.setPlaceholderText("客戶 legacy anon JWT");v.addWidget(self.anon)
+                for title,apply in [("四平台唯讀驗證",False),("設定 Telegram Webhook 與停用排程",True)]:
+                    button=QPushButton(title);button.clicked.connect(lambda checked=False,a=apply:self.start_setup(a));v.addWidget(button)
+                self.setup_status=QLabel("尚未驗證");self.setup_status.setWordWrap(True);v.addWidget(self.setup_status)
             v.addStretch()
             self.stack.addWidget(page)
         self.nav.addItem("維護中心")
@@ -105,6 +122,20 @@ class Wizard(QWidget):
         self.next.clicked.connect(lambda:self.nav.setCurrentRow(min(self.stack.count()-1,self.nav.currentRow()+1)))
         self.nav.currentRowChanged.connect(self.change)
         self.nav.setCurrentRow(0)
+    def start_setup(self,apply):
+        if self.task and self.task.isRunning(): return
+        if not self.verified: self.setup_status.setText("請先驗證 Supabase 並重新輸入社群憑證");return
+        ref,token=(f.text().strip() for f in self.project_fields)
+        values=dict(zip(KEYS,(f.text().strip() for f in self.social_fields)))
+        if apply and QMessageBox.question(self,"確認設定","將設定 Telegram Webhook 並建立停用排程，確定？")!=QMessageBox.StandardButton.Yes:return
+        for f in self.fields+[self.anon]: f.setEnabled(False)
+        self.task=SetupTask(ref,token,values,self.anon.text().strip(),apply,parent=self)
+        self.task.result.connect(lambda r:self.setup_status.setText(r[1]))
+        self.task.finished.connect(self.finish_setup)
+        self.task.start()
+    def finish_setup(self):
+        for f in self.fields+[self.anon]: f.setEnabled(True)
+        self.anon.clear()
     def invalidate(self,*args):
         self.verified=False
         self.check_status.setText("資料已變更，請重新驗證")
@@ -155,6 +186,7 @@ class Wizard(QWidget):
             event.ignore()
             return
         for field in self.fields: field.clear()
+        self.anon.clear()
         event.accept()
     def change(self,i):
         self.stack.setCurrentIndex(i)
