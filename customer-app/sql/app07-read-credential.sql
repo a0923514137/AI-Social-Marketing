@@ -1,0 +1,3 @@
+create function public.app_read_social_credential(p_user uuid,p_platform text,p_account text) returns table(ciphertext text,key_version text) language sql security invoker set search_path='' as $$ select c.ciphertext,c.key_version from app_private.social_credentials c where c.user_id=p_user and c.platform=p_platform and c.account_id=p_account and public.app_active(p_user,'social_auto') $$;
+revoke all on function public.app_read_social_credential(uuid,text,text) from public,anon,authenticated;
+grant execute on function public.app_read_social_credential(uuid,text,text) to service_role;
