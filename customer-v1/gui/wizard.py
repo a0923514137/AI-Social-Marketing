@@ -4,6 +4,18 @@ from PySide6.QtWidgets import (QApplication,QWidget,QHBoxLayout,QVBoxLayout,QLab
     QListWidget,QStackedWidget,QPushButton,QLineEdit,QFormLayout,QMessageBox)
 from PySide6.QtCore import Qt, QThread, Signal
 from project_check import check_project
+from install_service import install, validate, KEYS
+
+class InstallTask(QThread):
+    result=Signal(object)
+    def __init__(self,ref,token,values,parent=None):
+        super().__init__(parent);self.ref=ref;self.token=token;self.values=values
+    def run(self):
+        try: self.result.emit((True,install(self.ref,self.token,self.values)))
+        except (ValueError,RuntimeError) as e: self.result.emit((False,str(e)))
+        except Exception: self.result.emit((False,"安裝失敗，請檢查遠端狀態"))
+        finally: self.token="";self.values.clear()
+
 
 class ProjectTask(QThread):
     result=Signal(object)
@@ -22,14 +34,14 @@ PAGES=[
 ("Facebook／IG","須完成 Meta 應用程式及帳號授權。",[("Facebook Page ID",False),("Page Access Token",True),("Meta App Secret",True),("Webhook Verify Token",True),("IG Business ID",False),("IG Username",False),("IG Access Token",True)]),
 ("Threads","使用自己的 Threads 帳號授權。",[("Threads Access Token",True)]),
 ("Telegram","僅限管理者使用。",[("Bot Token",True),("管理者 ID",False),("Chat ID",False),("Webhook Secret",True)]),
-("安裝確認","目前為介面原型，尚未執行憑證驗證。",[]),
-("自動部署","部署功能尚未開放，不會修改雲端資源。",[]),
+("安裝確認","請確認專案與憑證，安裝前需再次確認。",[]),
+("自動部署","經確認後部署核心及寫入憑證，不啟用排程。",[]),
 ("功能驗收","正式版將逐項驗收七項功能。",[]),
-("完成安裝","原型展示完成，不代表系統已安裝。",[])]
+("完成安裝","核心部署不代表七項功能已驗收。",[])]
 class Wizard(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("AI 社群自動化｜中文安裝精靈（原型）")
+        self.setWindowTitle("AI 社群自動化｜中文安裝精靈（候選版）")
         self.resize(900,620)
         layout=QHBoxLayout(self)
         self.nav=QListWidget()
@@ -37,13 +49,15 @@ class Wizard(QWidget):
         layout.addWidget(self.nav)
         right=QVBoxLayout()
         layout.addLayout(right,1)
-        notice=QLabel("唯讀驗證版｜僅 Supabase 欄位可輸入｜部署未開放")
+        notice=QLabel("候選安裝版｜預設關閉發送及排程")
         notice.setStyleSheet("color:#a65b00;font-weight:bold;padding:10px")
         right.addWidget(notice)
         self.stack=QStackedWidget()
         right.addWidget(self.stack,1)
         self.fields=[]
         self.project_fields=[]
+        self.social_fields=[]
+        self.verified=False
         self.task=None
         for i,(title,desc,fields) in enumerate(PAGES):
             self.nav.addItem(f"{i+1:02d}  {title}")
@@ -56,8 +70,9 @@ class Wizard(QWidget):
             form=QFormLayout()
             for name,secret in fields:
                 field=QLineEdit()
-                field.setPlaceholderText("僅供介面展示")
-                field.setReadOnly(i!=2)
+                field.setPlaceholderText("請輸入資料")
+                field.setReadOnly(False)
+                if i in (3,4,5): self.social_fields.append(field)
                 if i==2:
                     field.setPlaceholderText("請輸入專案資料")
                     self.project_fields.append(field)
@@ -70,9 +85,11 @@ class Wizard(QWidget):
                 self.check_button.clicked.connect(self.start_check)
                 v.addWidget(self.check_button)
                 self.check_status=QLabel('尚未驗證');self.check_status.setWordWrap(True);v.addWidget(self.check_status)
-                for field in self.project_fields: field.textChanged.connect(lambda _:self.check_status.setText('資料已變更，請重新驗證'))
+                for field in self.project_fields: field.textChanged.connect(self.invalidate)
             if i==7:
-                b=QPushButton("開始安裝（尚未開放）");b.setEnabled(False);v.addWidget(b)
+                self.install_button=QPushButton("開始核心安裝");self.install_button.setEnabled(False);v.addWidget(self.install_button)
+                self.install_button.clicked.connect(self.start_install)
+                self.install_status=QLabel("尚未安裝");self.install_status.setWordWrap(True);v.addWidget(self.install_status)
             v.addStretch()
             self.stack.addWidget(page)
         self.nav.addItem("維護中心")
@@ -88,8 +105,37 @@ class Wizard(QWidget):
         self.next.clicked.connect(lambda:self.nav.setCurrentRow(min(self.stack.count()-1,self.nav.currentRow()+1)))
         self.nav.currentRowChanged.connect(self.change)
         self.nav.setCurrentRow(0)
+    def invalidate(self,*args):
+        self.verified=False
+        self.check_status.setText("資料已變更，請重新驗證")
+        if hasattr(self,"install_button"): self.install_button.setEnabled(False)
+    def start_install(self):
+        if not self.verified or (self.task and self.task.isRunning()): return
+        ref,token=(f.text().strip() for f in self.project_fields)
+        values=dict(zip(KEYS,(f.text().strip() for f in self.social_fields)))
+        try: validate(ref,token,values)
+        except ValueError as e: self.install_status.setText(str(e));return
+        if QMessageBox.question(self,"確認安裝","將寫入客戶專案 "+ref+"，不啟用發送及排程。確定？")!=QMessageBox.StandardButton.Yes: return
+        for f in self.fields: f.setEnabled(False)
+        self.install_button.setEnabled(False);self.check_button.setEnabled(False)
+        self.install_status.setText("安裝中…")
+        self.task=InstallTask(ref,token,values,parent=self)
+        self.task.result.connect(self.show_install)
+        self.task.finished.connect(self.finish_install)
+        self.task.start()
+    def show_install(self,result):
+        self.install_status.setText(result[1])
+    def finish_install(self):
+        for f in self.fields: f.setEnabled(True)
+        self.verified=False
+        self.check_button.setEnabled(True)
+        self.check_status.setText("請重新驗證專案")
+        for f in self.social_fields: f.clear()
+        self.project_fields[1].clear()
     def start_check(self):
         if self.task and self.task.isRunning(): return
+        self.verified=False
+        self.install_button.setEnabled(False)
         self.check_button.setEnabled(False)
         for field in self.project_fields: field.setEnabled(False)
         self.check_status.setText("驗證中…")
@@ -98,15 +144,17 @@ class Wizard(QWidget):
         self.task.finished.connect(self.finish_check)
         self.task.start()
     def show_result(self,result):
+        self.verified=isinstance(result,dict)
         self.check_status.setText("專案："+result["name"]+"｜Functions："+str(result["functions"])+"｜唯讀驗證成功" if isinstance(result,dict) else result)
     def finish_check(self):
+        self.install_button.setEnabled(self.verified)
         self.check_button.setEnabled(True)
         for field in self.project_fields: field.setEnabled(True)
     def closeEvent(self,event):
         if self.task and self.task.isRunning():
             event.ignore()
             return
-        for field in self.project_fields: field.clear()
+        for field in self.fields: field.clear()
         event.accept()
     def change(self,i):
         self.stack.setCurrentIndex(i)
