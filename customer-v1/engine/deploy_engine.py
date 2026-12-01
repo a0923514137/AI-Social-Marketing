@@ -36,17 +36,22 @@ def bundle(name):
         raise RuntimeError("Missing entrypoint")
     return out.getvalue()
 
-def deploy(c,name,payload):
+def deploy_files(c,name,entrypoint,verify_jwt,files):
     boundary = uuid.uuid4().hex
-    meta = json.dumps({"name":name,"entrypoint_path":name+"/index.ts","verify_jwt":FUNCTIONS[name]}).encode()
-    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"metadata\"\r\nContent-Type: application/json\r\n\r\n".encode()+meta+b"\r\n"+
-            f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"function.zip\"\r\nContent-Type: application/zip\r\n\r\n".encode()+payload+f"\r\n--{boundary}--\r\n".encode())
-    req = urllib.request.Request(BASE+"/functions/deploy?slug="+name,data=body,headers={"Authorization":"Bearer "+c.token,"Content-Type":"multipart/form-data; boundary="+boundary},method="POST")
-    try:
-        with c.opener.open(req,timeout=120) as res:
-            if res.status != 201: raise RuntimeError("Unexpected deployment status")
-    except urllib.error.HTTPError as e:
-        raise RuntimeError("Deployment HTTP "+str(e.code)) from None
+    meta = json.dumps({"name":name,"entrypoint_path":entrypoint,"verify_jwt":verify_jwt}).encode()
+    parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="metadata"\r\nContent-Type: application/json\r\n\r\n'.encode()+meta+b"\r\n"]
+    for path, data in files:
+        if not path or any(x in ("",".","..") for x in path.split("/")) or any(x in path for x in ('"','\\','\r','\n')):
+            raise RuntimeError("Unsafe multipart path")
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{path}"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode()+data+b"\r\n")
+    body=b"".join(parts)+f"--{boundary}--\r\n".encode()
+    from live_deploy_probe import request
+    if request(c,"POST","/functions/deploy?slug="+name,body,"multipart/form-data; boundary="+boundary)!=201:
+        raise RuntimeError("Unexpected deployment status")
+
+def deploy(c,name,payload):
+    with zipfile.ZipFile(io.BytesIO(payload)) as z:
+        deploy_files(c,name,name+"/index.ts",FUNCTIONS[name],[(p,z.read(p)) for p in z.namelist()])
 
 def query(c,q):
     return c.call("POST","/database/query",{"query":q})
