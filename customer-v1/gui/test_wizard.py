@@ -15,6 +15,11 @@ class WizardTests(unittest.TestCase):
         for i in range(11):
             self.w.nav.setCurrentRow(i)
             self.assertEqual(self.w.stack.currentIndex(),i)
+    def test_guides(self):
+        self.assertEqual(set(self.w.guide_views),{2,3,4,5,8})
+        for view in self.w.guide_views.values():
+            self.assertTrue(view.openExternalLinks())
+            self.assertIn('https://',view.toHtml())
     def test_navigation(self):
         self.assertFalse(self.w.back.isEnabled())
         self.w.next.click()

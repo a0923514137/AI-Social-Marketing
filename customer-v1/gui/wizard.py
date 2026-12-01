@@ -1,7 +1,10 @@
 """C03-01 Chinese GUI prototype. No network calls or credential persistence."""
 import sys
+import secrets
+import html
+from setup_guides import GUIDES
 from PySide6.QtWidgets import (QApplication,QWidget,QHBoxLayout,QVBoxLayout,QLabel,
-    QListWidget,QStackedWidget,QPushButton,QLineEdit,QFormLayout,QMessageBox)
+    QListWidget,QStackedWidget,QPushButton,QLineEdit,QFormLayout,QMessageBox,QScrollArea,QTextBrowser)
 from PySide6.QtCore import Qt, QThread, Signal
 from project_check import check_project
 from install_service import install, validate, KEYS
@@ -54,7 +57,7 @@ class Wizard(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("AI 社群自動化｜中文安裝精靈（候選版）")
-        self.resize(900,620)
+        self.resize(1050,740)
         layout=QHBoxLayout(self)
         self.nav=QListWidget()
         self.nav.setFixedWidth(180)
@@ -67,6 +70,8 @@ class Wizard(QWidget):
         self.stack=QStackedWidget()
         right.addWidget(self.stack,1)
         self.fields=[]
+        self.guide_views={}
+        self.named_fields={}
         self.project_fields=[]
         self.social_fields=[]
         self.verified=False
@@ -79,6 +84,11 @@ class Wizard(QWidget):
             heading.setStyleSheet("font-size:24px;font-weight:bold;color:#174b80")
             v.addWidget(heading)
             label=QLabel(desc);label.setWordWrap(True);v.addWidget(label)
+            if i in GUIDES:
+                guide_title,steps,links=GUIDES[i]
+                guide=QTextBrowser();guide.setOpenExternalLinks(True)
+                guide.setHtml('<h3>'+html.escape(guide_title)+'</h3><p>'+html.escape(steps).replace('\n','<br>')+'</p>'+''.join('<p><a href="'+html.escape(url,quote=True)+'">'+html.escape(label)+'</a></p>' for label,url in links))
+                guide.setMinimumHeight(180);v.addWidget(guide,1);self.guide_views[i]=guide
             form=QFormLayout()
             for name,secret in fields:
                 field=QLineEdit()
@@ -89,7 +99,12 @@ class Wizard(QWidget):
                     field.setPlaceholderText("請輸入專案資料")
                     self.project_fields.append(field)
                 if secret: field.setEchoMode(QLineEdit.EchoMode.Password)
-                form.addRow(name,field)
+                self.named_fields[name]=field
+                if name in ('Webhook Verify Token','Webhook Secret'):
+                    line=QHBoxLayout();line.addWidget(field)
+                    gen=QPushButton('產生安全金鑰');gen.clicked.connect(lambda checked=False,f=field:f.setText(secrets.token_urlsafe(32)));line.addWidget(gen)
+                    form.addRow(name,line)
+                else: form.addRow(name,field)
                 self.fields.append(field)
             v.addLayout(form)
             if i==2:
@@ -107,7 +122,7 @@ class Wizard(QWidget):
                 for title,apply in [("四平台唯讀驗證",False),("設定 Telegram Webhook 與停用排程",True)]:
                     button=QPushButton(title);button.clicked.connect(lambda checked=False,a=apply:self.start_setup(a));v.addWidget(button)
                 self.setup_status=QLabel("尚未驗證");self.setup_status.setWordWrap(True);v.addWidget(self.setup_status)
-            v.addStretch()
+            if i not in GUIDES: v.addStretch()
             self.stack.addWidget(page)
         self.nav.addItem("維護中心")
         page=QWidget();v=QVBoxLayout(page)
