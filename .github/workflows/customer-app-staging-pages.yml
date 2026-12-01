@@ -1,0 +1,49 @@
+name: Customer APP staging Pages
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: customer-app-v1
+          path: subscription-source
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test subscription-source/customer-app/member.test.mjs subscription-source/customer-app/server/security.test.mjs
+      - run: |
+          mkdir -p site
+          cp -a docs/. site/
+          test ! -e site/app
+          mkdir site/app
+          cp subscription-source/customer-app/{index.html,style.css,app.js,admin.mjs,member.mjs,post-rules.mjs,sw.js,manifest.webmanifest,icon.svg} site/app/
+          test -f site/privacy.html
+          test -f site/terms.html
+          test -f site/data-deletion.html
+          test -f site/app/index.html
+          diff -r docs site --exclude=app --exclude=.nojekyll
+          touch site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
