@@ -74,7 +74,7 @@ def deploy(c,name,payload):
 def query(c,q):
     return c.call("POST","/database/query",{"query":q})
 
-INIT_BLOB = "7f4f10fbe5c32ebeaa8bee284d12b4e87970d866"
+INIT_BLOB = "5c0b01464661483ab179eab55b64be30cb4ead5f"
 
 def initialization_sql():
     raw = (ROOT / "schema" / "init-candidate.sql").read_bytes().replace(b"\r\n", b"\n")
@@ -105,6 +105,10 @@ def inspect_state(c):
         return "fresh", fs
     if tables != EXPECTED or query(c,FINGERPRINT_SQL) != [{"fingerprint":SCHEMA}]:
         raise RuntimeError("Schema not verified; manual review required")
+    if query(c,"select to_regclass('customer_install.schema_versions') is not null as available") != [{"available":True}]:
+        raise RuntimeError("Missing schema version ledger; reviewed migration required")
+    if query(c,"select version,migration from customer_install.schema_versions order by version") != [{"version":1,"migration":"customer-v1-init"}]:
+        raise RuntimeError("Unsupported schema version")
     seen = set()
     for f in fs:
         slug = f.get("slug")

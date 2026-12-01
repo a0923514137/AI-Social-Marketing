@@ -2,6 +2,37 @@
 
 begin;
 
+set local search_path = public, pg_catalog;
+set local lock_timeout = '10s';
+select pg_advisory_xact_lock(hashtextextended('customer-v1:init', 0));
+
+do $guard$
+begin
+  if exists (select 1 from pg_catalog.pg_tables where schemaname = 'public')
+     or exists (select 1 from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname like 'social_%')
+     or exists (select 1 from pg_catalog.pg_namespace where nspname='customer_install') then
+    raise exception 'Initialization requires a fresh project; use resume or reviewed migration';
+  end if;
+  if to_regclass('cron.job') is null then
+    raise exception 'pg_cron required';
+  end if;
+  if exists (select 1 from cron.job where active) then
+    raise exception 'Active schedules detected';
+  end if;
+end;
+$guard$;
+
+create schema customer_install;
+revoke all on schema customer_install from public, anon, authenticated, service_role;
+create table customer_install.schema_versions (
+  version integer primary key check (version > 0),
+  migration text not null unique,
+  installed_at timestamptz not null default now()
+);
+alter table customer_install.schema_versions enable row level security;
+revoke all on customer_install.schema_versions from public, anon, authenticated, service_role;
+
+
 CREATE OR REPLACE FUNCTION public.social_keyword_key(value text)
  RETURNS text
  LANGUAGE sql
@@ -321,5 +352,7 @@ insert into public.social_reply_switch(singleton,enabled) values(true,false);
 insert into public.social_notification_switch(singleton,enabled,activated_at) values(true,false,now());
 
 insert into public.r54_reply_controls(platform,send_enabled) values ('facebook',false),('instagram',false),('threads',false);
+
+insert into customer_install.schema_versions(version,migration) values (1,'customer-v1-init');
 
 commit;
