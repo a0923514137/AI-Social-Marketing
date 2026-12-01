@@ -1,9 +1,10 @@
 """Isolated multi-file, Vault and actual cron HTTP acceptance."""
+import argparse
 import getpass
 import secrets
 import uuid
 import time
-from api_probe import Client, REF
+from api_probe import Client
 from deploy_engine import inspect, deploy_files, query, bundle, FUNCTIONS
 from live_deploy_probe import request
 
@@ -33,7 +34,7 @@ Deno.serve(req => new Response(check(req.headers.get("x-probe"),Deno.env.get("{k
             raise RuntimeError("Deployment inventory mismatch")
         print("PASS: multi-file deployment",flush=True)
         # Only this disposable endpoint is scheduled. No social API calls.
-        command=f"""select net.http_post(url:='https://{REF}.supabase.co/functions/v1/{name}',headers:=jsonb_build_object('Content-Type','application/json','x-probe',(select decrypted_secret from vault.decrypted_secrets where name='{vault}')),body:='{{}}'::jsonb,timeout_milliseconds:=30000)"""
+        command=f"""select net.http_post(url:='https://{c.project_ref}.supabase.co/functions/v1/{name}',headers:=jsonb_build_object('Content-Type','application/json','x-probe',(select decrypted_secret from vault.decrypted_secrets where name='{vault}')),body:='{{}}'::jsonb,timeout_milliseconds:=30000)"""
         rows=query(c,f"select cron.schedule('{job}','*/5 * * * *',$probe${command}$probe$) as id")
         jid=int(rows[0]["id"])
         print("Waiting for actual five-minute cron (up to 7 minutes)...",flush=True)
@@ -71,10 +72,19 @@ Deno.serve(req => new Response(check(req.headers.get("x-probe"),Deno.env.get("{k
         print("PASS: temporary resources removed; core artifact identity unchanged",flush=True)
 
 if __name__=="__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project-ref",required=True)
+    parser.add_argument("--apply-probe",action="store_true")
+    args=parser.parse_args()
     try:
         token=getpass.getpass("Supabase access token: ").strip()
         if not token: raise RuntimeError("Missing token")
-        run(Client(token))
+        c=Client(token,args.project_ref)
+        if args.apply_probe:
+            run(c)
+        else:
+            inspect(c)
+            print('PASS: read-only inspection; live probe skipped')
     except Exception as e:
         print("FAIL:",str(e) if isinstance(e,RuntimeError) else type(e).__name__)
         raise SystemExit(1)

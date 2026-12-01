@@ -11,12 +11,16 @@ class Fake:
         self.fp=d.SCHEMA
         self.active=0
         self.secret={}
-        self.id=a.REF
+        self.project_ref='abcdefghijklmnopqrst'
+        self.id=self.project_ref
     def call(self,method,path="",data=None):
         if path=="": return {"id":self.id,"name":"social-customer-v1-test","status":"ACTIVE_HEALTHY"}
         if path=="/functions": return list(self.fs)
         if path=="/database/query":
             q=data["query"]
+            if "to_regclass" in q: return [{"available":True}]
+            if "select version,migration" in q: return [{"version":1,"migration":"customer-v1-init"}]
+            if q.startswith("select count(*) as active_jobs"): return [{"active_jobs":self.active}]
             if q==d.FINGERPRINT_SQL: return [{"fingerprint":self.fp}]
             if "pg_tables" in q: return [{"tablename":x} for x in EXPECTED]
             return [{"reply_enabled":False,"notify_enabled":False,"active_jobs":self.active}]
@@ -49,7 +53,7 @@ class Integration(unittest.TestCase):
     def test_schema_guard(self):
         c=Fake(); c.fp="bad"
         with patch.object(d,"deploy") as send:
-            with self.assertRaises(ValueError): d.run(c,True)
+            with self.assertRaises(RuntimeError): d.run(c,True)
             send.assert_not_called()
     def test_active_guard(self):
         c=Fake(); c.active=1
@@ -62,7 +66,7 @@ class Integration(unittest.TestCase):
     def test_secret_cleanup(self):
         c=Fake()
         for n in FUNCTIONS: c.deploy(c,n,b"")
-        a.run(c)
+        a.run(c,write_probe=True)
         self.assertEqual(c.secret,{})
     def test_interruption(self):
         c=Fake()
