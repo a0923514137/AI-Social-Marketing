@@ -16,7 +16,7 @@ export function metaAdapter(platform,{id,secret,redirect,version,fetcher=fetch})
  const long=threads?await request(graph+"/access_token",{grant_type:"th_exchange_token",client_secret:secret,access_token:token.access_token}):null;
  const access=threads?long?.access_token:(await request(graph+"/oauth/access_token",{grant_type:"fb_exchange_token",client_id:id,client_secret:secret,fb_exchange_token:token.access_token})).access_token;
  if(!access)throw Error("missing_long_token");
- if(threads){const me=await request(graph+"/v1.0/me",{fields:"id"},access);if(!me.id||String(me.id)!==String(token.user_id))throw Error("identity_mismatch");return [{id:String(me.id),token:access}];}
+ if(threads){const shortMe=await request(graph+"/v1.0/me",{fields:"id"},token.access_token);const me=await request(graph+"/v1.0/me",{fields:"id"},access);if(typeof me.id!=="string"||!/^\d+$/.test(me.id)||shortMe.id!==me.id)throw Error("identity_mismatch");return [{id:me.id,token:access}];}
  const pages=await request(graph+"/me/accounts",{fields:"id,access_token,tasks,instagram_business_account",limit:"100"},access);
  if(pages.paging?.next)throw Error("account_selection_required");
  return (pages.data||[]).filter(p=>p.access_token&&p.tasks?.some(t=>["MODERATE","MANAGE"].includes(t))&&(platform==="facebook"?p.id:p.instagram_business_account?.id)).map(p=>({id:String(platform==="facebook"?p.id:p.instagram_business_account.id),token:p.access_token}));
