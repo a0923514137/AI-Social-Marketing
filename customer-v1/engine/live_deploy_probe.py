@@ -1,0 +1,54 @@
+"""Temporary deployment probe; never sends social messages."""
+import getpass
+import io
+import zipfile
+import uuid
+import json
+import urllib.request
+import urllib.error
+from api_probe import Client, BASE
+from deploy_engine import inspect
+
+def request(c,method,path,body=None,ctype="application/json"):
+    req=urllib.request.Request(BASE+path,data=body,method=method,headers={"Authorization":"Bearer "+c.token,"Content-Type":ctype})
+    try:
+        with c.opener.open(req,timeout=120) as res:
+            return res.status
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(method+" HTTP "+str(e.code)) from None
+
+def run(c):
+    inspect(c)
+    name="customer-probe-"+uuid.uuid4().hex[:16]
+    if any(f.get("slug")==name for f in c.call("GET","/functions")):
+        raise RuntimeError("Name collision")
+    print("Temporary function:",name,flush=True)
+    buf=io.BytesIO()
+    with zipfile.ZipFile(buf,"w",zipfile.ZIP_DEFLATED) as z:
+        z.writestr("index.ts",'Deno.serve(() => new Response("probe-only", {status: 200}));')
+    boundary=uuid.uuid4().hex
+    meta=json.dumps({"name":name,"entrypoint_path":"index.ts","verify_jwt":True}).encode()
+    body=(f'--{boundary}\r\nContent-Disposition: form-data; name="metadata"\r\nContent-Type: application/json\r\n\r\n'.encode()+meta+b"\r\n"+f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="function.zip"\r\nContent-Type: application/zip\r\n\r\n'.encode()+buf.getvalue()+f"\r\n--{boundary}--\r\n".encode())
+    try:
+        if request(c,"POST","/functions/deploy?slug="+name,body,"multipart/form-data; boundary="+boundary)!=201:
+            raise RuntimeError("Unexpected deployment status")
+        matches=[f for f in c.call("GET","/functions") if f.get("slug")==name]
+        if len(matches)!=1 or matches[0].get("status")!="ACTIVE" or matches[0].get("verify_jwt") is not True:
+            raise RuntimeError("Deployment inventory mismatch")
+        print("PASS: real Management API deployment")
+    finally:
+        if any(f.get("slug")==name for f in c.call("GET","/functions")):
+            request(c,"DELETE","/functions/"+name)
+        if any(f.get("slug")==name for f in c.call("GET","/functions")):
+            raise RuntimeError("Temporary function cleanup failed")
+        print("PASS: temporary function absent")
+    inspect(c)
+
+if __name__=="__main__":
+    try:
+        token=getpass.getpass("Supabase access token: ").strip()
+        if not token: raise RuntimeError("Missing token")
+        run(Client(token))
+    except Exception as e:
+        print("FAIL:",str(e) if isinstance(e,RuntimeError) else type(e).__name__)
+        raise SystemExit(1)
