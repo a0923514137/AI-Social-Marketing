@@ -22,7 +22,8 @@ class WizardTests(unittest.TestCase):
         self.w.back.click()
         self.assertEqual(self.w.stack.currentIndex(),0)
     def test_safe_prototype(self):
-        self.assertTrue(all(f.isReadOnly() for f in self.w.fields))
+        self.assertEqual(len(self.w.project_fields),2)
+        self.assertTrue(all(f.isReadOnly() == (f not in self.w.project_fields) for f in self.w.fields))
         for i in (7,10):
             for b in self.w.stack.widget(i).findChildren(QPushButton):
                 self.assertFalse(b.isEnabled())
