@@ -5,6 +5,10 @@ import html
 from setup_guides import GUIDES
 from account_discovery import discover_meta, discover_threads, discover_telegram
 
+from PySide6.QtWidgets import (QApplication,QWidget,QHBoxLayout,QVBoxLayout,QLabel,
+    QListWidget,QStackedWidget,QPushButton,QLineEdit,QFormLayout,QMessageBox,QScrollArea,QTextBrowser,QInputDialog)
+from PySide6.QtCore import Qt, QThread, Signal
+
 class DiscoveryTask(QThread):
     result=Signal(object)
     def __init__(self,fn,token,parent=None):
@@ -15,9 +19,7 @@ class DiscoveryTask(QThread):
         except Exception: self.result.emit((False,'帳號讀取失敗'))
         finally: self.token=''
 
-from PySide6.QtWidgets import (QApplication,QWidget,QHBoxLayout,QVBoxLayout,QLabel,
-    QListWidget,QStackedWidget,QPushButton,QLineEdit,QFormLayout,QMessageBox,QScrollArea,QTextBrowser,QInputDialog)
-from PySide6.QtCore import Qt, QThread, Signal
+
 from project_check import check_project
 from install_service import install, validate, KEYS
 from platform_setup import prepare
