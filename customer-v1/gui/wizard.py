@@ -2,7 +2,8 @@
 import sys
 import secrets
 import html
-from setup_guides import GUIDES
+from setup_guides import GUIDES, META_STEPS
+import re
 from account_discovery import discover_meta, discover_threads, discover_telegram
 
 from PySide6.QtWidgets import (QApplication,QWidget,QHBoxLayout,QVBoxLayout,QLabel,
@@ -103,6 +104,13 @@ class Wizard(QWidget):
                 guide=QTextBrowser();guide.setOpenExternalLinks(True)
                 guide.setHtml('<h3>'+html.escape(guide_title)+'</h3><p>'+html.escape(steps).replace('\n','<br>')+'</p>'+''.join('<p><a href="'+html.escape(url,quote=True)+'">'+html.escape(label)+'</a></p>' for label,url in links))
                 guide.setMinimumHeight(180);v.addWidget(guide,1);self.guide_views[i]=guide
+                if i==3:
+                    self.meta_step=0
+                    controls=QHBoxLayout()
+                    self.meta_prev=QPushButton('上一教學步驟');self.meta_next=QPushButton('下一教學步驟')
+                    self.meta_prev.clicked.connect(lambda:self.change_meta_step(-1));self.meta_next.clicked.connect(lambda:self.change_meta_step(1))
+                    controls.addWidget(self.meta_prev);controls.addWidget(self.meta_next);v.addLayout(controls)
+                    self.change_meta_step(0)
             form=QFormLayout()
             for name,secret in fields:
                 field=QLineEdit()
@@ -124,6 +132,10 @@ class Wizard(QWidget):
             if i==3:
                 self.meta_user=QLineEdit();self.meta_user.setEchoMode(QLineEdit.EchoMode.Password);self.meta_user.setPlaceholderText('貼上 Facebook 使用者 Token（Graph API Explorer）');v.addWidget(self.meta_user)
                 button=QPushButton('讀取粉專及綁定 IG');button.clicked.connect(lambda:self.discover('meta'));v.addWidget(button)
+                copyrow=QHBoxLayout()
+                for label,kind in [('複製 Callback URL','url'),('複製 Verify Token','token')]:
+                    btn=QPushButton(label);btn.clicked.connect(lambda checked=False,k=kind:self.copy_meta(k));copyrow.addWidget(btn)
+                v.addLayout(copyrow)
             if i==4:
                 button=QPushButton('驗證 Threads 帳號');button.clicked.connect(lambda:self.discover('threads'));v.addWidget(button)
             if i==5:
@@ -162,6 +174,23 @@ class Wizard(QWidget):
         self.next.clicked.connect(lambda:self.nav.setCurrentRow(min(self.stack.count()-1,self.nav.currentRow()+1)))
         self.nav.currentRowChanged.connect(self.change)
         self.nav.setCurrentRow(0)
+    def change_meta_step(self,delta):
+        self.meta_step=max(0,min(len(META_STEPS)-1,self.meta_step+delta))
+        title,steps,links=META_STEPS[self.meta_step]
+        self.guide_views[3].setHtml('<h3>'+html.escape(title)+'</h3><p>'+html.escape(steps)+'</p>'+''.join('<p><a href="'+html.escape(url,quote=True)+'">'+html.escape(label)+'</a></p>' for label,url in links))
+        self.meta_prev.setEnabled(self.meta_step>0);self.meta_next.setEnabled(self.meta_step<len(META_STEPS)-1)
+    def copy_meta(self,kind):
+        if kind=='url':
+            ref=self.project_fields[0].text().strip()
+            if not self.verified or not re.fullmatch(r'[a-z0-9]{20}',ref):
+                QMessageBox.warning(self,'尚未驗證','請先驗證 Supabase 專案');return
+            value='https://'+ref+'.supabase.co/functions/v1/social-webhook'
+        else:
+            value=self.named_fields['Webhook Verify Token'].text()
+            if not value:
+                QMessageBox.warning(self,'尚未產生','請先產生驗證金鑰');return
+        QApplication.clipboard().setText(value)
+        self.discovery_status['meta'].setText('已複製；請貼到自己的 Meta 後台，勿分享金鑰')
     def discover(self,kind):
         if self.task and self.task.isRunning():return
         fn,field={'meta':(discover_meta,self.meta_user),'threads':(discover_threads,self.named_fields['Threads Access Token']),'telegram':(discover_telegram,self.named_fields['Bot Token'])}[kind]

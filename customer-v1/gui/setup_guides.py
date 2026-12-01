@@ -48,3 +48,13 @@ GUIDES={
 5. 確認後才設定 Telegram Webhook 與停用排程。排程及自動回覆仍須實際驗收後才能啟用。""",
 [("Supabase 專案管理","https://supabase.com/dashboard/projects"),("Meta App 後台","https://developers.facebook.com/apps/")])
 }
+
+# Each step is guidance, not a claim that external settings have been verified.
+META_STEPS=[
+("1/6 帳號準備","登入 Facebook，確認你有粉專完整控制權。IG 切換商業帳號，在 Business Suite 設定的帳號或連結帳號區域連結同一粉專。確認兩個帳號都屬於自己。",[("開啟 Business Suite","https://business.facebook.com/")]),
+("2/6 建立 App","登入 Meta Developers → My Apps → Create App。填寫名稱及聯絡信箱，依後台提供的使用案例選擇支援 Facebook 粉專管理及 Instagram API with Facebook Login 的配置。不要選只有 Instagram Login 的路徑。建立後到 App settings → Basic，按 Show 取得 App Secret，貼入下方欄位。介面依帳號及 App 類型而異。",[("建立 Meta App","https://developers.facebook.com/apps/")]),
+("3/6 勾選權限","開啟 Graph API Explorer，右側 Meta App 選剛建立的 App，User or Page 選 User Token。Add a Permission 逐一加入：pages_show_list、pages_read_engagement、pages_read_user_content、pages_manage_engagement、pages_manage_metadata、instagram_basic、instagram_manage_comments。按 Generate Access Token，登入並允許指定粉專及 IG。若權限未出現，回 App 後台確認使用案例及存取層級，不要改用其他 App。",[("開啟 Graph API Explorer","https://developers.facebook.com/tools/explorer/")]),
+("4/6 自動取得帳號","複製 Explorer 的使用者 Token（不是 App Token），貼到下方使用者 Token 欄位，按讀取粉專及綁定 IG，再選自己的粉專。軟體填入五項帳號資料及驗證金鑰。若找不到粉專，檢查完整控制權、IG 綁定及授權範圍。候選 IG Token 仍須驗證；短效 Token 須依官方流程換長效。",[("檢查 Token","https://developers.facebook.com/tools/debug/accesstoken/")]),
+("5/6 Webhook（核心部署後）","先完成 Threads、Telegram 及核心部署，再回 Meta App Webhooks 設定。使用下方複製 Callback URL 與 Verify Token 按鈕，貼入後台並驗證。Page 訂閱 feed，Instagram 訂閱 comments；另確認粉專及 IG 資產訂閱。App 層訂閱不等於資產已訂閱。尚未部署時不要按 Meta 驗證。",[("Meta App 後台","https://developers.facebook.com/apps/"),("Webhook 官方文件","https://developers.facebook.com/docs/graph-api/webhooks/")]),
+("6/6 驗收","到功能驗收頁執行四平台唯讀驗證。身分驗證成功不等於留言回覆成功；正式啟用前須以測試留言確認讀取、關鍵字比對、一次回覆及去重。開發模式及 App Review 可能限制非 App 角色使用。",[])
+]
