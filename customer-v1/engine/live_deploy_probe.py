@@ -15,7 +15,16 @@ def request(c,method,path,body=None,ctype="application/json"):
         with c.opener.open(req,timeout=120) as res:
             return res.status
     except urllib.error.HTTPError as e:
-        raise RuntimeError(method+" HTTP "+str(e.code)) from None
+        raw=e.read(8192).decode("utf-8","replace")
+        try:
+            parsed=json.loads(raw)
+            detail=str(parsed.get("message",parsed.get("error","Unknown API error"))) if isinstance(parsed,dict) else "Unexpected error format"
+        except ValueError:
+            detail="Non-JSON API error"
+        detail=detail.replace(c.token,"[REDACTED]")
+        import re
+        detail=re.sub(r"sbp_[A-Za-z0-9_-]+","[REDACTED]",detail)
+        raise RuntimeError(method+" HTTP "+str(e.code)+": "+detail[:600]) from None
 
 def run(c):
     inspect(c)
