@@ -34,3 +34,13 @@ def discover_telegram(token):
             rows[str(u["id"])]=str(u.get("username") or u.get("first_name") or u["id"])
     if not rows: raise RuntimeError("請先開啟自己的 Bot 並傳送一則訊息")
     return rows
+
+def telegram_bot_username(token):
+    if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+",token):
+        raise ValueError("Bot Token 格式錯誤")
+    result=call("https://api.telegram.org/bot"+token+"/getMe")
+    bot=result.get("result",{})
+    username=bot.get("username","")
+    if not result.get("ok") or not bot.get("is_bot") or not re.fullmatch(r"[A-Za-z0-9_]{5,32}",username):
+        raise RuntimeError("無法確認機器人帳號")
+    return username

@@ -58,3 +58,20 @@ META_STEPS=[
 ("5/6 Webhook（核心部署後）","先完成 Threads、Telegram 及核心部署，再回 Meta App Webhooks 設定。使用下方複製 Callback URL 與 Verify Token 按鈕，貼入後台並驗證。Page 訂閱 feed，Instagram 訂閱 comments；另確認粉專及 IG 資產訂閱。App 層訂閱不等於資產已訂閱。尚未部署時不要按 Meta 驗證。",[("Meta App 後台","https://developers.facebook.com/apps/"),("Webhook 官方文件","https://developers.facebook.com/docs/graph-api/webhooks/")]),
 ("6/6 驗收","到功能驗收頁執行四平台唯讀驗證。身分驗證成功不等於留言回覆成功；正式啟用前須以測試留言確認讀取、關鍵字比對、一次回覆及去重。開發模式及 App Review 可能限制非 App 角色使用。",[])
 ]
+
+THREADS_STEPS=[
+("1/6 建立 Threads 帳號","手機下載 Threads 或開啟官網，依畫面登入自己的帳號。確認能查看自己的個人檔案及發文。",[("Threads 官網","https://www.threads.com/")]),
+("2/6 建立應用程式","開啟 Meta Developers → My Apps → Create App。依畫面選擇 Threads API 使用案例，填寫 App 名稱及聯絡信箱。若既有 App 支援新增 Threads 使用案例，也可使用自己的既有 App。不要選別人的 App。",[("開啟 Meta App 後台","https://developers.facebook.com/apps/")]),
+("3/6 加入測試帳號","在自己的 App 找到 App roles 或 Threads API 測試帳號設定，加入自己的 Threads 帳號。切換至該 Threads 帳號，在設定中的網站權限或邀請區域接受邀請（若後台要求）。若看不到邀請，確認登入的是同一帳號。",[("Threads 官方文件","https://developers.facebook.com/docs/threads/")]),
+("4/6 取得授權","在 App 的 Threads API 設定或官方 Threads API Explorer 選擇自己的 App，依畫面產生使用者 Token。基本權限：threads_basic（讀取帳號）、threads_read_replies（讀取留言）、threads_manage_replies（管理留言）；發文或回覆如需 threads_content_publish，依官方文件及 App 實際權限加入。若權限未顯示，先確認 App 使用案例與角色。",[("Threads API 文件及授權流程","https://developers.facebook.com/docs/threads/")]),
+("5/6 長效 Token","依官方文件的 Access Tokens 流程將有效短效使用者 Token 換成長效 Token。此版本不代為交換或更新 Token。請記錄到期日，不要將 App Secret 或 Token 傳給他人。將長效使用者 Token 貼入下方欄位。",[("Threads API 官方文件","https://developers.facebook.com/docs/threads/")]),
+("6/6 驗證帳號","按下驗證 Threads 帳號，確認顯示自己的 username 與 ID。失敗時檢查 Token 到期、帳號角色及授權。身分驗證不等於留言回覆或搜尋權限通過；其他帳號搜尋可能需要額外權限及 App Review。",[])
+]
+TELEGRAM_STEPS=[
+("1/6 下載 Telegram","第一次使用：在手機 App Store 或 Google Play 搜尋 Telegram，或從官方網站選擇手機版本。建議先用手機註冊，電腦版可稍後登入。Telegram 是本系統的管理通知工具，不是給一般客戶使用的聊天室。",[("官方下載入口","https://telegram.org/apps")]),
+("2/6 註冊及登入","開啟 Telegram，選擇國家與手機號碼，台灣選 +886，手機號碼去掉開頭的 0。依畫面輸入驗證碼及名稱；如要求其他驗證，依官方提示完成。不要把登入驗證碼或兩步驗證密碼交給任何人。",[("Telegram 官方常見問題","https://telegram.org/faq")]),
+("3/6 建立自己的機器人","開啟官方 @BotFather（確認帳號名稱），按 Start，傳送 /newbot。依提示輸入機器人顯示名稱，例如 我的社群助手，再輸入尚未被使用且以 bot 結尾的 username，例如 my_social_helper_bot。名稱被占用就換一個。",[("開啟官方 BotFather","https://t.me/BotFather")]),
+("4/6 貼上 Bot Token","BotFather 建立成功後會提供 HTTP API Token，格式通常是數字、冒號及一串英數字元。只複製 Token 本身到下方 Bot Token 欄位，不要貼整段訊息。若外洩，使用 BotFather 撤銷並重新取得。",[]),
+("5/6 取得管理者 ID","點選下方開啟自己的 Bot，確認是剛建立的機器人，按 Start，再傳送一則測試訊息。回到安裝精靈，按取得私人聊天室及管理者 ID，選擇自己的帳號。軟體自動填入兩個 ID 及金鑰。若沒有訊息，確認已傳送給自己的 Bot；若已有 Webhook，請使用新 Bot，不要刪除舊設定。",[]),
+("6/6 確認設定","確認管理者 ID 與 Chat ID 已填入，Webhook Secret 已產生。只使用自己的私人聊天室，不選陌生帳號。完成核心部署後，到功能驗收頁設定 Telegram Webhook；目前不自動發送通知或啟用排程。",[])
+]

@@ -2,13 +2,14 @@
 import sys
 import secrets
 import html
-from setup_guides import GUIDES, META_STEPS
+from setup_guides import GUIDES, META_STEPS, THREADS_STEPS, TELEGRAM_STEPS
 import re
-from account_discovery import discover_meta, discover_threads, discover_telegram
+from account_discovery import discover_meta, discover_threads, discover_telegram, telegram_bot_username
 
 from PySide6.QtWidgets import (QApplication,QWidget,QHBoxLayout,QVBoxLayout,QLabel,
     QListWidget,QStackedWidget,QPushButton,QLineEdit,QFormLayout,QMessageBox,QScrollArea,QTextBrowser,QInputDialog)
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt, QThread, Signal, QUrl
+from PySide6.QtGui import QDesktopServices
 
 class DiscoveryTask(QThread):
     result=Signal(object)
@@ -86,6 +87,8 @@ class Wizard(QWidget):
         right.addWidget(self.stack,1)
         self.fields=[]
         self.guide_views={}
+        self.extra_steps={}
+        self.extra_controls={}
         self.named_fields={}
         self.project_fields=[]
         self.social_fields=[]
@@ -111,6 +114,15 @@ class Wizard(QWidget):
                     self.meta_prev.clicked.connect(lambda:self.change_meta_step(-1));self.meta_next.clicked.connect(lambda:self.change_meta_step(1))
                     controls.addWidget(self.meta_prev);controls.addWidget(self.meta_next);v.addLayout(controls)
                     self.change_meta_step(0)
+                if i in (4,5):
+                    self.extra_steps[i]=0
+                    controls=QHBoxLayout()
+                    prev=QPushButton('上一教學步驟');nxt=QPushButton('下一教學步驟')
+                    prev.clicked.connect(lambda checked=False,p=i:self.change_extra_step(p,-1))
+                    nxt.clicked.connect(lambda checked=False,p=i:self.change_extra_step(p,1))
+                    controls.addWidget(prev);controls.addWidget(nxt);v.addLayout(controls)
+                    self.extra_controls[i]=(prev,nxt)
+                    self.change_extra_step(i,0)
             form=QFormLayout()
             for name,secret in fields:
                 field=QLineEdit()
@@ -139,6 +151,7 @@ class Wizard(QWidget):
             if i==4:
                 button=QPushButton('驗證 Threads 帳號');button.clicked.connect(lambda:self.discover('threads'));v.addWidget(button)
             if i==5:
+                openbot=QPushButton('開啟自己的 Bot');openbot.clicked.connect(lambda:self.discover('bot'));v.addWidget(openbot)
                 button=QPushButton('取得私人聊天室及管理者 ID');button.clicked.connect(lambda:self.discover('telegram'));v.addWidget(button)
             if i in (3,4,5):
                 status=QLabel('尚未讀取帳號');status.setWordWrap(True);v.addWidget(status)
@@ -174,6 +187,12 @@ class Wizard(QWidget):
         self.next.clicked.connect(lambda:self.nav.setCurrentRow(min(self.stack.count()-1,self.nav.currentRow()+1)))
         self.nav.currentRowChanged.connect(self.change)
         self.nav.setCurrentRow(0)
+    def change_extra_step(self,page,delta):
+        steps={4:THREADS_STEPS,5:TELEGRAM_STEPS}[page]
+        index=max(0,min(len(steps)-1,self.extra_steps[page]+delta));self.extra_steps[page]=index
+        title,body,links=steps[index]
+        self.guide_views[page].setHtml('<h3>'+html.escape(title)+'</h3><p>'+html.escape(body)+'</p>'+''.join('<p><a href="'+html.escape(url,quote=True)+'">'+html.escape(label)+'</a></p>' for label,url in links))
+        prev,nxt=self.extra_controls[page];prev.setEnabled(index>0);nxt.setEnabled(index<len(steps)-1)
     def change_meta_step(self,delta):
         self.meta_step=max(0,min(len(META_STEPS)-1,self.meta_step+delta))
         title,steps,links=META_STEPS[self.meta_step]
@@ -193,7 +212,7 @@ class Wizard(QWidget):
         self.discovery_status['meta'].setText('已複製；請貼到自己的 Meta 後台，勿分享金鑰')
     def discover(self,kind):
         if self.task and self.task.isRunning():return
-        fn,field={'meta':(discover_meta,self.meta_user),'threads':(discover_threads,self.named_fields['Threads Access Token']),'telegram':(discover_telegram,self.named_fields['Bot Token'])}[kind]
+        fn,field={'meta':(discover_meta,self.meta_user),'threads':(discover_threads,self.named_fields['Threads Access Token']),'telegram':(discover_telegram,self.named_fields['Bot Token']),'bot':(telegram_bot_username,self.named_fields['Bot Token'])}[kind]
         for f in self.fields+[self.meta_user,self.anon]:f.setEnabled(False)
         self.task=DiscoveryTask(fn,field.text().strip(),self)
         self.task.result.connect(lambda r:self.show_discovery(kind,r))
@@ -203,8 +222,13 @@ class Wizard(QWidget):
         for f in self.fields+[self.meta_user,self.anon]:f.setEnabled(True)
         self.meta_user.clear()
     def show_discovery(self,kind,result):
-        ok,data=result;status=self.discovery_status[kind]
+        ok,data=result;status=self.discovery_status['telegram' if kind=='bot' else kind]
         if not ok:status.setText(data);return
+        if kind=='bot':
+            if QMessageBox.question(self,'確認機器人','開啟 @'+data+'？')==QMessageBox.StandardButton.Yes:
+                opened=QDesktopServices.openUrl(QUrl('https://t.me/'+data))
+                status.setText('請在 Bot 按 Start 並傳送訊息' if opened else '無法開啟瀏覽器，請在 Telegram 搜尋 @'+data)
+            return
         if kind=='threads':status.setText('帳號：'+data);return
         labels=[r['label']+' ('+r['Facebook Page ID']+')' for r in data] if kind=='meta' else [name+' ('+uid+')' for uid,name in data.items()]
         selected,accepted=QInputDialog.getItem(self,'確認帳號','請選擇自己的帳號',labels,0,False)
