@@ -20,9 +20,20 @@ Deno.serve(async req=>{
  if(r.data[0].key_version!=="v1")throw Error("key_version");
  const token=await unseal(r.data[0],scope,key);
  const me=await fetch("https://graph.threads.net/v1.0/me?fields=id,username",{headers:{Authorization:"Bearer "+token},redirect:"error",signal:AbortSignal.timeout(10000)});const identity=await me.json();if(!me.ok||identity.id!==account_id||!identity.username)return json({error:"identity_unverified"},502);
- const until=Math.floor(Date.now()/1000),since=until-86400;
  const results=[];
- for(const keyword of ["AI 自動化","海巡"]){try{const posts=await searchThreads({token,keyword,since,until,ownUsername:identity.username});results.push({keyword,status:"ok",other_posts:posts.length,posts:posts.slice(0,5)});}catch(e){results.push({keyword,status:"failed",reason:e instanceof Error&&/^threads_search_http_\d+$/.test(e.message)?e.message:"search_failed"});}}
+ for(const keyword of ["AI","AI 自動化","海巡"]){
+ try{
+ const u=new URL("https://graph.threads.net/v1.0/keyword_search");u.search=new URLSearchParams({q:keyword,search_type:"RECENT",search_mode:"KEYWORD",fields:"id,text,username,timestamp,permalink,is_reply",limit:"50"});
+ const res=await fetch(u,{headers:{Authorization:"Bearer "+token},redirect:"error",signal:AbortSignal.timeout(10000)});const b=await res.json();
+ if(!res.ok||b.error||!Array.isArray(b.data)){results.push({keyword,http:res.status,error_code:b.error?.code??null,error_subcode:b.error?.error_subcode??null});continue;}
+ const counts={raw:b.data.length,own:0,other:0,missing_author:0,invalid_id:0,invalid_time:0,older_than_24h:0,older_than_7d:0,replies:0,duplicate:0,eligible_24h:0,eligible_7d:0};const seen=new Set();const now=Date.now();
+ for(const x of b.data){const author=typeof x.username==="string"?x.username.trim():"";if(!author)counts.missing_author++;else if(author.toLowerCase()===identity.username.toLowerCase())counts.own++;else counts.other++;
+ const validId=typeof x.id==="string"&&/^\d+$/.test(x.id);if(!validId)counts.invalid_id++;const t=Date.parse(x.timestamp);if(!Number.isFinite(t))counts.invalid_time++;else{if(t<now-86400000)counts.older_than_24h++;if(t<now-604800000)counts.older_than_7d++;}
+ if(x.is_reply===true)counts.replies++;const duplicate=seen.has(x.id);if(duplicate)counts.duplicate++;seen.add(x.id);
+ if(author&&author.toLowerCase()!==identity.username.toLowerCase()&&validId&&Number.isFinite(t)&&t<=now&&!duplicate&&x.is_reply!==true){if(t>=now-86400000)counts.eligible_24h++;if(t>=now-604800000)counts.eligible_7d++;}
+ }results.push({keyword,http:res.status,...counts,has_more:!!b.paging?.next});
+ }catch{results.push({keyword,error:"request_failed"});}
+ }
  return json({results,sent:0});
  }catch{return json({error:"search_unavailable"},503);}
 });
