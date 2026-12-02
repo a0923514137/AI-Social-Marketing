@@ -20,7 +20,7 @@ jobs:
       - run: node --test customer-app/member.test.mjs customer-app/server/security.test.mjs
       - run: |
           mkdir -p site
-          cp customer-app/{index.html,style.css,app.js,admin.mjs,member.mjs,post-rules.mjs,sw.js,manifest.webmanifest,icon.svg} site/
+          cp customer-app/{index.html,style.css,app.js,admin.mjs,member.mjs,post-rules.mjs,patrol.mjs,sw.js,manifest.webmanifest,icon.svg} site/
           touch site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
