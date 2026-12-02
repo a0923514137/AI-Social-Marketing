@@ -2,6 +2,7 @@ import {createClient} from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import {verifyWebhook,parseMetaComments,parseThreadsComments} from "./webhook-events.mjs";
 import {processComment,replyMeta} from "./webhook-delivery.mjs";
 import {metaReplyProvider} from "./webhook-provider.mjs";
+import {notifyComment} from "./webhook-notification.mjs";
 import {webhookDb} from "./webhook-db.mjs";
 const env=(k:string)=>Deno.env.get(k)||"";
 const respond=(s:string,status=200)=>new Response(s,{status,headers:{"Cache-Control":"no-store","Content-Type":"text/plain"}});
@@ -23,6 +24,8 @@ Deno.serve(async req=>{
  const db=webhookDb(client,key),provider=metaReplyProvider();
  const task=async()=>{for(const event of events){try{const outcome=await processComment(event,{db,provider});console.log(JSON.stringify({event:"member_reply_result",platform:event.platform,outcome}));}catch{console.log(JSON.stringify({event:"member_reply_result",platform:event.platform,outcome:"processing_error"}));}}};
  EdgeRuntime.waitUntil(task());
+ const bot=env("APP_TELEGRAM_BOT_TOKEN");
+ if(bot)EdgeRuntime.waitUntil((async()=>{for(const event of events){try{await notifyComment(event,{db,provider,claim:async(s:any,e:any)=>{const r=await client.rpc("app_telegram_claim_notification",{p_user:s.user_id,p_platform:s.platform,p_account:s.account_id,p_comment:e.comment_id});if(r.error)throw Error("notification_claim");return r.data;},send:async(actor:number,text:string)=>{const r=await fetch("https://api.telegram.org/bot"+bot+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:actor,text}),signal:AbortSignal.timeout(8000),redirect:"error"});if(!r.ok)throw Error("notification_send");}});}catch{console.log(JSON.stringify({event:"member_notification_error",platform:event.platform}));}}})());
  return respond("EVENT_RECEIVED");
  }catch{return respond("invalid_event",400);}
 });
