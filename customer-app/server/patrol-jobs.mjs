@@ -1,0 +1,2 @@
+export function groupPatrolJobs(rows){const jobs=new Map();for(const r of rows){if(!r.enabled||!["facebook","instagram","threads"].includes(r.platform)||typeof r.user_id!=="string"||typeof r.keyword!=="string"||!r.keyword.trim())continue;const key=JSON.stringify([r.user_id,r.platform]);if(!jobs.has(key))jobs.set(key,{user_id:r.user_id,platform:r.platform,keywords:[]});const j=jobs.get(key);if(!j.keywords.includes(r.keyword.trim()))j.keywords.push(r.keyword.trim());}return [...jobs.values()];}
+export const PATROL_INTERVAL_MINUTES=20;
