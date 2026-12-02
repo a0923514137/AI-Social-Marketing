@@ -18,7 +18,7 @@ export function parseMetaComments(body){
  if(typeof id!=="string"||typeof post!=="string"||typeof author!=="string"||!/^\d+$/.test(author)||author===account)continue;
  if(ig?(!/^\d+$/.test(id)||!/^\d+$/.test(post)||v.parent_id||!v.from?.username||v.from?.self_ig_scoped_id===author):(!/^\d+(_\d+)?$/.test(id)||!/^\d+_\d+$/.test(post)||!post.startsWith(account+"_")||(v.parent_id&&v.parent_id!==post)))continue;
  const text=ig?v.text:v.message;if(typeof text!=="string"||!text.trim())continue;
- out.push({platform,account_id:account,post_id:post,comment_id:id,author_id:author,author_username:ig?v.from.username:null,text});
+ out.push({platform,account_id:account,post_id:post,comment_id:id,author_id:author,author_username:ig?v.from.username:null,comment_time:v.created_time??v.timestamp??null,text});
  }}
  return out;
 }
@@ -33,6 +33,6 @@ export function parseThreadsComments(body){
  for(const c of Array.isArray(body?.values)?body.values:[body?.values]){
  const v=c?.value,root=v?.root_post,account=root?.owner_id,post=root?.id;
  if(c?.field!=="replies"||!digits(account)||!digits(post)||!digits(v?.id)||v.replied_to?.id!==post||typeof v.username!=="string"||!v.username.trim()||typeof v.text!=="string"||!v.text.trim()||v.is_reply_owned_by_me===true)continue;
- out.push({platform:"threads",account_id:account,post_id:post,comment_id:v.id,author_id:null,author_username:v.username,text:v.text});
+ out.push({platform:"threads",account_id:account,post_id:post,comment_id:v.id,author_id:null,author_username:v.username,comment_time:v.timestamp??null,text:v.text});
  }return out;
 }
