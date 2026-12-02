@@ -1,5 +1,7 @@
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.49.4";
 import {unseal} from "../../../server/security.mjs";
+import {metaReplyProvider} from "../../../server/webhook-provider.mjs";
+import {commentWithinExpiry} from "../../../server/webhook-delivery.mjs";
 const origin="https://a0923514137.github.io";
 const headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization,content-type,apikey,x-client-info","Access-Control-Allow-Methods":"POST,OPTIONS","Cache-Control":"no-store","Content-Type":"application/json"};
 const json=(v:unknown,status=200)=>new Response(JSON.stringify(v),{status,headers});
@@ -10,7 +12,26 @@ Deno.serve(async req=>{
  const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false}});
  const jwt=req.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1];if(!jwt)return json({error:"unauthorized"},401);
  const {data,error}=await db.auth.getUser(jwt);if(error||!data.user)return json({error:"unauthorized"},401);
- const {platform,account_id}=await req.json();
+ const {platform,account_id,action}=await req.json();
+ if(action==="verify_timestamps"){
+ const samples=await db.rpc("app_timestamp_samples",{p_user:data.user.id});
+ if(samples.error)throw Error("sample_read_failed");
+ const results=await Promise.all(["facebook","instagram","threads"].map(async p=>{
+ try{
+ const s=samples.data?.find((x:any)=>x.platform===p);
+ if(!s||!/^\d+(_\d+)?$/.test(s.comment_id))return {platform:p,status:"no_sample"};
+ const scope={user_id:data.user.id,platform:p,account_id:s.account_id};
+ const r=await db.rpc("app_read_social_credential",{p_user:scope.user_id,p_platform:p,p_account:s.account_id});
+ if(r.error||!r.data?.length||r.data[0].key_version!=="v1")return {platform:p,status:"credential_unavailable"};
+ const key=Uint8Array.from(atob(Deno.env.get("SOCIAL_TOKEN_ENCRYPTION_KEY")||""),c=>c.charCodeAt(0));
+ const token=await unseal(r.data[0],scope,key);
+ const time=await metaReplyProvider().commentTime(scope,{comment_id:s.comment_id},token);
+ return {platform:p,status:typeof time==="string"&&Number.isFinite(Date.parse(time))?"PASS":"timestamp_unavailable",timestamp:time,within_expiry:commentWithinExpiry(time)};
+ }catch{return {platform:p,status:"read_failed"};}
+ }));
+ return json({results});
+ }
+ if(action!==undefined)return json({error:"invalid_action"},400);
  if(!["facebook","instagram","threads"].includes(platform)||typeof account_id!=="string"||!/^\d{1,40}$/.test(account_id))return json({error:"invalid_account"},400);
  const scope={user_id:data.user.id,platform,account_id};
  const r=await db.rpc("app_read_social_credential",{p_user:scope.user_id,p_platform:platform,p_account:account_id});
