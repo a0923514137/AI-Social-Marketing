@@ -2,7 +2,7 @@
 export function metaAdapter(platform,{id,secret,redirect,version,fetcher=fetch}){
  if(!["facebook","instagram","threads"].includes(platform)||!id||!secret||!redirect||!/^v\d+\.\d+$/.test(version))throw Error("provider_unconfigured");
  const threads=platform==="threads", graph=threads?"https://graph.threads.net":"https://graph.facebook.com/"+version;
- const scopes=threads?"threads_basic,threads_read_replies,threads_manage_replies,threads_keyword_search":platform==="instagram"?"pages_show_list,pages_read_engagement,instagram_basic,instagram_manage_comments":"pages_show_list,pages_read_engagement,pages_read_user_content,pages_manage_engagement";
+ const scopes=threads?"threads_basic,threads_read_replies,threads_manage_replies":platform==="instagram"?"pages_show_list,pages_read_engagement,instagram_basic,instagram_manage_comments,pages_manage_metadata":"pages_show_list,pages_read_engagement,pages_read_user_content,pages_manage_engagement,pages_manage_metadata";
  async function request(url,params={},token,method="GET"){
  const u=new URL(url), options={method,redirect:"error",signal:AbortSignal.timeout(15000),headers:{Accept:"application/json"}};
  if(token)options.headers.Authorization="Bearer "+token;
