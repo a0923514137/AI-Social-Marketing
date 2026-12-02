@@ -1,6 +1,9 @@
 name: Customer APP staging Pages
 on:
   workflow_dispatch:
+  push:
+    branches: [customer-app-v1]
+    paths: ['customer-app/index.html', 'customer-app/app.js', 'customer-app/style.css', '.github/workflows/customer-app-staging-pages.yml']
 permissions:
   contents: read
   pages: write

@@ -2,11 +2,11 @@ import {createClient} from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2
 import {mountAdmin} from "./admin.mjs";
 import {login,loadMembership,membership} from "./member.mjs";
 import {listAccounts,listRules,saveRule} from "./post-rules.mjs";
-import {mountPatrol} from "./patrol.mjs";
+
 const $=id=>document.getElementById(id), status=t=>{$("detail").textContent=t;};
 const client=createClient("https://kxwqhuaiplclueehyxdz.supabase.co","sb_publishable_iBPK7inIpaSIw71cPB14Ug_AwCxzz8X",{auth:{flowType:"pkce",detectSessionInUrl:true}});
 const tg=document.createElement("button");tg.type="button";tg.textContent="綁定 Telegram 管理機器人";tg.hidden=true;$("connect").after(tg);
-async function refresh(){tg.hidden=true;if(!client)return status("尚未設定登入服務");$("admin").hidden=true;$("admin").replaceChildren();const row=await loadMembership(client);if(row)await mountAdmin(client,$("admin"));$("member").textContent=({trial:"免費體驗中",paid:"月租有效",expired:"會員已到期",blocked:"尚未登入或已停用"})[membership(row)]; $("patrol").hidden=true;$("patrol").replaceChildren();$("rules").hidden=true;$("connect").hidden=true;if(!row||!["trial","paid"].includes(membership(row)))return;$("rules").hidden=false;tg.hidden=false;await mountPatrol(client,$("patrol"));$("connect").hidden=false;const accounts=await listAccounts(client);await resumeSocial(accounts);if(!accounts.length)status("尚未連結社群帳號，請先授權。");$("account").replaceChildren(...accounts.map(a=>new Option(a.platform+" / "+a.account_id,JSON.stringify(a))));resetPosts();$("loadPosts").disabled=!accounts.length;$("ruleList").replaceChildren(...(await listRules(client)).map(r=>{const li=document.createElement("li");li.textContent=r.platform+" / "+r.post_id+" / "+r.keyword+" / "+(r.enabled?"啟用":"停用");return li;}));}
+async function refresh(){tg.hidden=true;if(!client)return status("尚未設定登入服務");$("admin").hidden=true;$("admin").replaceChildren();const row=await loadMembership(client);if(row)await mountAdmin(client,$("admin"));$("member").textContent=({trial:"免費體驗中",paid:"月租有效",expired:"會員已到期",blocked:"尚未登入或已停用"})[membership(row)]; const expiry=membership(row)==="paid"?row?.paid_until:row?.trial_ends_at; $("days").textContent=["trial","paid"].includes(membership(row))?"剩餘 "+Math.max(0,Math.ceil((Date.parse(expiry)-Date.now())/86400000))+" 天":""; $("patrol").hidden=true;$("patrol").replaceChildren();$("rules").hidden=true;$("connect").hidden=true;if(!row||!["trial","paid"].includes(membership(row)))return;$("rules").hidden=false;$("connect").hidden=false;const accounts=await listAccounts(client);await resumeSocial(accounts);if(!accounts.length)status("尚未連結社群帳號，請先授權。");$("account").replaceChildren(...accounts.map(a=>new Option(a.platform+" / "+a.account_id,JSON.stringify(a))));resetPosts();$("loadPosts").disabled=!accounts.length;$("ruleList").replaceChildren(...(await listRules(client)).map(r=>{const li=document.createElement("li");li.textContent=r.platform+" / "+r.post_id+" / "+r.keyword+" / "+(r.enabled?"啟用":"停用");return li;}));}
 let postRequest=0;
 function resetPosts(){postRequest++;$("post").replaceChildren(new Option("請先讀取貼文",""));$("post").disabled=true;$("save").disabled=true;$("postStatus").textContent="";}
 const run=fn=>async()=>{try{await fn();}catch{status("操作未完成，請確認登入、會員資格及服務設定。");}};
@@ -15,8 +15,8 @@ $("logout").disabled=!client;$("logout").onclick=run(async()=>{sessionStorage.re
 $("rules").onsubmit=e=>{e.preventDefault();void run(async()=>{await saveRule(client,{...JSON.parse($("account").value),post_id:$("post").value,keyword:$("keyword").value,reply:$("reply").value,enabled:$("enabled").checked});await refresh();status("規則已儲存");})();};
 async function authorize(p){const {data,error}=await client.auth.getSession();if(error||!data.session)throw Error("login_required");const r=await fetch("https://kxwqhuaiplclueehyxdz.supabase.co/functions/v1/social-oauth?platform="+p,{method:"POST",headers:{Authorization:"Bearer "+data.session.access_token}});const body=await r.json();if(!r.ok||!body.url)throw Error("authorization_unavailable");const u=new URL(body.url);if(u.protocol!=="https:"||!["www.facebook.com","threads.net"].includes(u.hostname))throw Error("invalid_redirect");location.assign(u.href);}
 for(const p of ["facebook","instagram","threads"]){$(p).onclick=run(async()=>{sessionStorage.removeItem("app11-chain");await authorize(p);});}
-const chain=document.createElement("button");chain.type="button";chain.textContent="IG＋Threads 連續授權";$("threads").after(chain);
-const chainStatus=document.createElement("p");chainStatus.setAttribute("role","status");chain.after(chainStatus);
+const chain=document.createElement("button");chain.type="button";chain.textContent="IG＋Threads 連續授權";$("threads").after(chain);chain.hidden=true;
+const chainStatus=document.createElement("p");chainStatus.setAttribute("role","status");chain.after(chainStatus);chainStatus.hidden=true;
 async function nextSocial(accounts,userId){
  const next=["instagram","threads"].find(p=>!accounts.some(a=>a.platform===p));
  if(!next){sessionStorage.removeItem("app11-chain");chainStatus.textContent="IG 與 Threads 均已有連結紀錄。";return;}
@@ -29,7 +29,7 @@ async function resumeSocial(accounts){
  const result=new URL(location.href).searchParams.get("social");
  if(!result)return;
  const raw=sessionStorage.getItem("app11-chain");sessionStorage.removeItem("app11-chain");
- if(!raw)return;
+ if(!raw){const u=new URL(location.href);u.searchParams.delete("social");history.replaceState(null,"",u.href);status(result==="connected"?"社群授權成功":"社群授權未完成，請重試。");return;}
  const u=new URL(location.href);u.searchParams.delete("social");history.replaceState(null,"",u.href);
  try{const pending=JSON.parse(raw);const {data,error}=await client.auth.getUser();if(error||data.user?.id!==pending.userId||pending.until<Date.now()||result!=="connected"||!accounts.some(a=>a.platform===pending.platform)){chainStatus.textContent="連續授權已停止，請重新操作。";return;}await nextSocial(accounts,pending.userId);}catch{sessionStorage.removeItem("app11-chain");chainStatus.textContent="連續授權未完成，請重新操作。";}
 }
