@@ -10,6 +10,8 @@ export async function processComment(event,{db,provider}){
  if(event.author_id===identity.id)return "self";
  const rule=matchMemberRule(event,owner,await db.rules(scope,event.post_id),identity.username);
  if(!rule)return "unmatched";
+ const commentTime=await provider.commentTime(scope,event,token).catch(()=>null);
+ if(!commentWithinExpiry(commentTime))return "comment_expired_or_unknown";
  const claim=await db.claim(scope,event,rule);if(!claim)return "duplicate_or_inactive";
  let outcome;
  try{outcome=await provider.reply(scope,event,rule.reply,token);}catch{outcome={status:"uncertain"};}
@@ -25,4 +27,13 @@ export async function replyMeta(scope,event,message,token,fetcher=fetch){
  const data=await res.json().catch(()=>null);
  if(res.ok&&typeof data?.id==="string"&&data.id)return {status:"sent",id:data.id};
  return {status:res.status>=400&&res.status<500&&res.status!==429&&data?.error?"failed":"uncertain"};
+}
+
+export function commentWithinExpiry(value,now=new Date()){
+ if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}T/.test(value))return false;
+ const published=new Date(value);if(!Number.isFinite(+published)||published>now)return false;
+ const expiry=new Date(published);const day=expiry.getUTCDate();expiry.setUTCDate(1);expiry.setUTCMonth(expiry.getUTCMonth()+3);
+ const last=new Date(expiry);last.setUTCMonth(last.getUTCMonth()+1,0);
+ expiry.setUTCDate(Math.min(day,last.getUTCDate()));
+ return expiry>now;
 }
