@@ -24,6 +24,15 @@ export function parseMetaComments(body){
 }
 export function matchMemberRule(event,owner,rules,ownUsername){
  if(!owner?.user_id||owner.platform!==event.platform||owner.account_id!==event.account_id)return null;
- if(event.platform==="instagram"&&(!ownUsername||event.author_username.toLowerCase()===ownUsername.toLowerCase()))return null;
+ if(["instagram","threads"].includes(event.platform)&&(!ownUsername||event.author_username.toLowerCase()===ownUsername.toLowerCase()))return null;
  return rules.filter(r=>r.enabled===true&&r.user_id===owner.user_id&&r.platform===event.platform&&r.account_id===event.account_id&&r.post_id===event.post_id&&typeof r.keyword==="string"&&r.keyword.trim()&&typeof r.reply==="string"&&r.reply.trim()&&event.text.toLowerCase().includes(r.keyword.trim().toLowerCase())).sort((a,b)=>b.keyword.length-a.keyword.length||a.keyword.localeCompare(b.keyword))[0]||null;
+}
+
+export function parseThreadsComments(body){
+ const out=[],digits=x=>typeof x==="string"&&/^\d+$/.test(x);
+ for(const c of Array.isArray(body?.values)?body.values:[body?.values]){
+ const v=c?.value,root=v?.root_post,account=root?.owner_id,post=root?.id;
+ if(c?.field!=="replies"||!digits(account)||!digits(post)||!digits(v?.id)||v.replied_to?.id!==post||typeof v.username!=="string"||!v.username.trim()||typeof v.text!=="string"||!v.text.trim()||v.is_reply_owned_by_me===true)continue;
+ out.push({platform:"threads",account_id:account,post_id:post,comment_id:v.id,author_id:null,author_username:v.username,text:v.text});
+ }return out;
 }
