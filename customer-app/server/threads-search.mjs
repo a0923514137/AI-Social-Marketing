@@ -1,0 +1,6 @@
+export async function searchThreads({token,keyword,since,until,ownUsername,fetcher=fetch}){
+ if(!token||!keyword?.trim()||!ownUsername?.trim()||!Number.isInteger(since)||!Number.isInteger(until)||since>=until)throw Error("invalid_search");
+ const u=new URL("https://graph.threads.net/v1.0/keyword_search");u.search=new URLSearchParams({q:keyword.trim(),search_type:"RECENT",search_mode:"KEYWORD",fields:"id,text,username,timestamp,permalink,is_reply",limit:"100",since:String(since),until:String(until)});
+ const r=await fetcher(u,{headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(10000),redirect:"error"});if(!r.ok)throw Error("threads_search_http_"+r.status);const b=await r.json();if(b.error||!Array.isArray(b.data))throw Error("threads_search_invalid_response");
+ const seen=new Set();return b.data.filter(p=>{const t=Date.parse(p.timestamp)/1000;if(typeof p.id!=="string"||!/^\d+$/.test(p.id)||typeof p.username!=="string"||!p.username.trim()||p.username.toLowerCase()===ownUsername.toLowerCase()||p.is_reply===true||!Number.isFinite(t)||t<since||t>until||seen.has(p.id))return false;seen.add(p.id);return true;}).map(p=>({id:p.id,text:typeof p.text==="string"?p.text:"",username:p.username,timestamp:p.timestamp,permalink:p.permalink}));
+}
