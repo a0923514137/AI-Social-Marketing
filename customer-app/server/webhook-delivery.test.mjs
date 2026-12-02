@@ -1,0 +1,3 @@
+import {test} from "node:test";import assert from "node:assert/strict";import {replyMeta} from "./webhook-delivery.mjs";
+test("successful HTTP without reply ID is uncertain",async()=>{const r=await replyMeta({platform:"facebook"},{comment_id:"1_2"},"hello","test",async()=>({ok:true,status:200,json:async()=>({})}));assert.equal(r.status,"uncertain");});
+test("confirmed reply ID is sent",async()=>{const r=await replyMeta({platform:"instagram"},{comment_id:"123"},"hello","test",async()=>({ok:true,status:200,json:async()=>({id:"456"})}));assert.equal(r.status,"sent");});
