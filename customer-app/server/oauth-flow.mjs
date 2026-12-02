@@ -26,7 +26,12 @@ export function oauthFlow({db,providers,key,keyVersion="v1"}){
  }
  // Adapter must persist atomically and reject account ownership conflicts.
  await db.saveVerifiedAccounts(records);
- return {platform,count:records.length};
+ const subscriptions=[];
+ for(const account of accounts){
+ try{const result=await adapter.subscribeAccount(account);subscriptions.push({account_id:account.id,status:result.status});}
+ catch{subscriptions.push({account_id:account.id,status:"subscription_failed"});}
+ }
+ return {platform,count:records.length,subscriptions};
  }
  };
 }
