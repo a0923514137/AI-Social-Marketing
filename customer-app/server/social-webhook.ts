@@ -1,5 +1,5 @@
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.49.4";
-import {verifyWebhook,parseMetaComments} from "./webhook-events.mjs";
+import {verifyWebhook,parseMetaComments,parseThreadsComments} from "./webhook-events.mjs";
 import {processComment,replyMeta} from "./webhook-delivery.mjs";
 import {metaReplyProvider} from "./webhook-provider.mjs";
 import {webhookDb} from "./webhook-db.mjs";
@@ -14,15 +14,15 @@ Deno.serve(async req=>{
  const threads=await verifyWebhook(raw,sig,env("THREADS_APP_SECRET"));
  const meta=await verifyWebhook(raw,sig,env("META_APP_SECRET"));
  if(!threads&&!meta)return respond("invalid_signature",403);
- const body=JSON.parse(new TextDecoder().decode(raw));if(threads&&(!meta||!["page","instagram"].includes(body.object))){
- const fields=(Array.isArray(body.entry)?body.entry:[]).flatMap((e:any)=>Array.isArray(e.changes)?e.changes.map((c:any)=>c.field==="replies"?"replies":c.field==="delete"?"delete":"other"):[]);
- console.log(JSON.stringify({event:"threads_webhook_received",entries:Array.isArray(body.entry)?body.entry.length:0,fields}));
- return respond("EVENT_RECEIVED");
- }
- if(!meta)return respond("invalid_signature",403);
- const events=parseMetaComments(body);
- // Receive-only entrypoint remains unchanged until scoped live validation.
- console.log(JSON.stringify({event:"member_webhook_received",object:body.object,eligible:events.length}));
+ const body=JSON.parse(new TextDecoder().decode(raw));const isThreads=threads&&(!meta||!["page","instagram"].includes(body.object));
+ const events=isThreads?parseThreadsComments(body):meta?parseMetaComments(body):[];
+ console.log(JSON.stringify({event:"member_webhook_received",object:isThreads?"threads":body.object,eligible:events.length,fields:isThreads?(Array.isArray(body.values)?body.values:[body.values]).map((x:any)=>x?.field==="replies"?"replies":"other"):undefined}));
+ if(!events.length)return respond("EVENT_RECEIVED");
+ const client=createClient(env("SUPABASE_URL"),env("SUPABASE_SERVICE_ROLE_KEY"),{auth:{persistSession:false}});
+ const key=Uint8Array.from(atob(env("SOCIAL_TOKEN_ENCRYPTION_KEY")),c=>c.charCodeAt(0));
+ const db=webhookDb(client,key),provider=metaReplyProvider();
+ const task=async()=>{for(const event of events){try{const outcome=await processComment(event,{db,provider});console.log(JSON.stringify({event:"member_reply_result",platform:event.platform,outcome}));}catch{console.log(JSON.stringify({event:"member_reply_result",platform:event.platform,outcome:"processing_error"}));}}};
+ EdgeRuntime.waitUntil(task());
  return respond("EVENT_RECEIVED");
  }catch{return respond("invalid_event",400);}
 });
