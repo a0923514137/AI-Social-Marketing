@@ -9,7 +9,14 @@ export function metaAdapter(platform,{id,secret,redirect,version,fetcher=fetch})
  if(method==="POST") {options.body=new URLSearchParams(params);} else for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
  const r=await fetcher(u,options);const data=await r.json();if(!r.ok||data.error)throw Error("provider_request_failed");return data;
  }
- return {authorizationUrl(state){const u=new URL(threads?"https://threads.net/oauth/authorize":"https://www.facebook.com/"+version+"/dialog/oauth");u.search=new URLSearchParams({client_id:id,redirect_uri:redirect,scope:scopes,response_type:"code",state});return u.href;},
+ return {async subscribeAccount(account){
+ if(threads)return {status:"unsupported_unverified"};
+ const page=account.pageId;
+ if(!/^\d+$/.test(page||""))throw Error("missing_page_id");
+ const result=await request(graph+"/"+page+"/subscribed_apps",{subscribed_fields:"feed"},account.token,"POST");
+ if(result.success!==true)throw Error("subscription_failed");
+ return {status:platform==="facebook"?"subscribed":"page_subscribed_ig_unverified"};
+ },authorizationUrl(state){const u=new URL(threads?"https://threads.net/oauth/authorize":"https://www.facebook.com/"+version+"/dialog/oauth");u.search=new URLSearchParams({client_id:id,redirect_uri:redirect,scope:scopes,response_type:"code",state});return u.href;},
  async exchangeAndVerify(code){
  const token=await request(graph+"/oauth/access_token",{client_id:id,client_secret:secret,redirect_uri:redirect,code,...(threads?{grant_type:"authorization_code"}:{})},undefined,threads?"POST":"GET");
  if(!token.access_token)throw Error("missing_token");
@@ -19,6 +26,6 @@ export function metaAdapter(platform,{id,secret,redirect,version,fetcher=fetch})
  if(threads){const shortMe=await request(graph+"/v1.0/me",{fields:"id"},token.access_token);const me=await request(graph+"/v1.0/me",{fields:"id"},access);if(typeof me.id!=="string"||!/^\d+$/.test(me.id)||shortMe.id!==me.id)throw Error("identity_mismatch");return [{id:me.id,token:access}];}
  const pages=await request(graph+"/me/accounts",{fields:"id,access_token,tasks,instagram_business_account",limit:"100"},access);
  if(pages.paging?.next)throw Error("account_selection_required");
- return (pages.data||[]).filter(p=>p.access_token&&p.tasks?.some(t=>["MODERATE","MANAGE"].includes(t))&&(platform==="facebook"?p.id:p.instagram_business_account?.id)).map(p=>({id:String(platform==="facebook"?p.id:p.instagram_business_account.id),token:p.access_token}));
+ return (pages.data||[]).filter(p=>p.access_token&&p.tasks?.some(t=>["MODERATE","MANAGE"].includes(t))&&(platform==="facebook"?p.id:p.instagram_business_account?.id)).map(p=>({id:String(platform==="facebook"?p.id:p.instagram_business_account.id),token:p.access_token,pageId:String(p.id)}));
  }};
 }
