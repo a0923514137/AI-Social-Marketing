@@ -10,6 +10,14 @@ export function metaReplyProvider(fetcher=fetch){
  if(scope.platform!=="facebook"&&!d.username)return null;
  return {id:d.id,username:d.username};
  },
+ async commentTime(scope,event,token){
+ if(!["facebook","instagram","threads"].includes(scope.platform)||!/^\d+(_\d+)?$/.test(event.comment_id))return null;
+ const base=scope.platform==="threads"?"https://graph.threads.net/v1.0/":"https://graph.facebook.com/v22.0/";
+ const field=scope.platform==="facebook"?"created_time":"timestamp";
+ const r=await fetcher(base+event.comment_id+"?fields=id,"+field,{headers:{Authorization:"Bearer "+token},redirect:"error",signal:AbortSignal.timeout(8000)});
+ const d=await r.json();
+ return r.ok&&!d.error&&d.id===event.comment_id&&typeof d[field]==="string"?d[field]:null;
+ },
  reply(scope,event,message,token){return scope.platform==="threads"?replyThreads(scope,event,message,token,fetcher):replyMeta(scope,event,message,token,fetcher);}
  };
 }
