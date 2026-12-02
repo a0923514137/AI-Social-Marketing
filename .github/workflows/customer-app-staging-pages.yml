@@ -27,11 +27,14 @@ jobs:
           cp -a docs/. site/
           test ! -e site/app
           mkdir site/app
-          cp subscription-source/customer-app/{index.html,style.css,app.js,admin.mjs,member.mjs,post-rules.mjs,sw.js,manifest.webmanifest,icon.svg} site/app/
+          cp subscription-source/customer-app/{index.html,style.css,app.js,admin.mjs,member.mjs,post-rules.mjs,patrol.mjs,sw.js,manifest.webmanifest,icon.svg} site/app/
           test -f site/privacy.html
           test -f site/terms.html
           test -f site/data-deletion.html
           test -f site/app/index.html
+          node --input-type=module --check < site/app/app.js
+          for f in site/app/*.mjs; do node --check "$f"; done
+          node --input-type=module -e 'import fs from "node:fs"; import path from "node:path"; for (const f of fs.readdirSync("site/app").filter(x=>/\.(js|mjs)$/.test(x))) { const s=fs.readFileSync(path.join("site/app",f),"utf8"); for(const m of s.matchAll(/(?:from\s*|import\s*)["\x27](\.\/[^"\x27]+)["\x27]/g)) if(!fs.existsSync(path.join("site/app",m[1]))) throw Error("Missing module: "+m[1]); }'
           diff -r docs site --exclude=app --exclude=.nojekyll
           touch site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
