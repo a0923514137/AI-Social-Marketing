@@ -7,7 +7,7 @@ const username=Deno.env.get("APP_TELEGRAM_BOT_USERNAME")!;
 const origin="https://a0923514137.github.io";
 const cors={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization,content-type","Access-Control-Allow-Methods":"POST,OPTIONS"};
 const json=(v:unknown,status=200)=>new Response(JSON.stringify(v),{status,headers:{...cors,"Content-Type":"application/json","Cache-Control":"no-store"}});
-async function rpc(name:string,args:unknown){const r=await fetch(base+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:service,Authorization:"Bearer "+service,"Content-Type":"application/json"},body:JSON.stringify(args)});if(!r.ok)throw Error("rpc_failed");return r.json();}
+async function rpc(name:string,args:unknown){const r=await fetch(base+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:service,Authorization:"Bearer "+service,"Content-Type":"application/json"},body:JSON.stringify(args)});if(!r.ok)throw Error("rpc_failed");const body=await r.text();return body?JSON.parse(body):null;}
 async function hash(s:string){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,"0")).join("");}
 const menu=[["新增關鍵字","修改回覆"],["刪除關鍵字","查看關鍵字"],["啟用自動回覆","暫停自動回覆"],["開啟留言通知","關閉留言通知"]];
 async function send(chat:number,text:string){const r=await fetch("https://api.telegram.org/bot"+bot+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chat,text:text.slice(0,3900),reply_markup:{keyboard:menu.map(row=>row.map(text=>({text}))),resize_keyboard:true}})});if(!r.ok)throw Error("telegram_failed");}
