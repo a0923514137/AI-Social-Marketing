@@ -2,7 +2,7 @@
 <html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI 軍火庫訂閱</title>
 <style>body{font:17px system-ui,sans-serif;background:#f4f8fc;color:#17334d;margin:0}main{max-width:440px;margin:48px auto;padding:24px;background:white;border-radius:16px}button{background:#087d42;color:white;border:0;padding:14px;border-radius:8px;width:100%;font:inherit}button:disabled{opacity:.5}a{color:#17649a}</style>
-<main><a href="./">返回軍火庫</a><h1>AI 軍火庫 VIP</h1><h2>NT$60／30天</h2><p>使用股市 LINE 官方帳號的既有會員身分登入。</p><button id="login">LINE 登入</button><p id="status" role="status">單次付款，不自動續扣。請先登入 LINE。</p><p>付款後由管理員確認收款，開通 VIP 30 天。</p><button id="pay" disabled>正式付款入口準備中</button><p><a href="./">返回資源中心</a></p></main>
+<main><a href="./">返回軍火庫</a><h1>AI 軍火庫 VIP</h1><h2>NT$60／30天</h2><p>使用股市 LINE 官方帳號的既有會員身分登入。</p><button id="login">LINE 登入</button><p id="status" role="status">單次付款，不自動續扣。請先登入 LINE。</p><p>付款後由管理員確認收款，開通 VIP 30 天。</p><label for="email">付款人電子信箱</label><input id="email" type="email" maxlength="50" required autocomplete="email" style="box-sizing:border-box;width:100%;padding:12px;margin:8px 0"><button id="pay" disabled>正式付款 NT$60</button><p><a href="./">返回資源中心</a></p></main>
 <script type="module">
 const endpoint="https://eziafqttckcdvjxxvxsv.supabase.co/functions/v1/arsenal-subscription";
 const status=document.querySelector("#status"),login=document.querySelector("#login");
@@ -14,6 +14,9 @@ if(p.has("code")||p.has("error")){
  login.disabled=true;
  const verifier=sessionStorage.getItem("arsenal-pkce"),state=sessionStorage.getItem("arsenal-state");
  sessionStorage.removeItem("arsenal-pkce");sessionStorage.removeItem("arsenal-state");
- try{if(!verifier||!state||state!==p.get("state")||p.has("error"))throw Error("INVALID_CALLBACK");status.textContent="正在驗證 LINE 會員…";const j=await call({action:"callback",code:p.get("code"),state,verifier});if(j.verified!==true||!j.session)throw Error("LOGIN_FAILED");sessionStorage.setItem("arsenal-line-session",j.session);status.textContent="LINE 會員驗證成功，正式付款入口尚未接通。";}catch{status.textContent="LINE 登入未完成，請重新登入。";}finally{login.disabled=false;}
+ try{if(!verifier||!state||state!==p.get("state")||p.has("error"))throw Error("INVALID_CALLBACK");status.textContent="正在驗證 LINE 會員…";const j=await call({action:"callback",code:p.get("code"),state,verifier});if(j.verified!==true||!j.session)throw Error("LOGIN_FAILED");sessionStorage.setItem("arsenal-line-session",j.session);status.textContent="LINE 會員驗證成功，可進行單次付款。";}catch{status.textContent="LINE 登入未完成，請重新登入。";}finally{login.disabled=false;}
 }
+const pay=document.querySelector("#pay"),email=document.querySelector("#email");
+pay.disabled=!sessionStorage.getItem("arsenal-line-session");
+pay.onclick=async()=>{if(!email.reportValidity())return;if(!confirm("確認前往藍新正式付款 NT$60？單次付款，不自動續扣。"))return;pay.disabled=true;try{const j=await call({action:"live-checkout",email:email.value},sessionStorage.getItem("arsenal-line-session"));if(j.action!=="https://core.newebpay.com/MPG/mpg_gateway"||j.amount!==60)throw Error("INVALID_CHECKOUT");const form=document.createElement("form");form.method="POST";form.action=j.action;for(const key of ["MerchantID","Version","TradeInfo","TradeSha"]){if(typeof j.fields?.[key]!=="string"||!j.fields[key])throw Error("INVALID_FIELDS");const input=document.createElement("input");input.type="hidden";input.name=key;input.value=j.fields[key];form.append(input)}document.body.append(form);form.submit()}catch{status.textContent="無法建立付款訂單，請重新登入或聯絡管理員。";pay.disabled=false}};
 </script></html>
