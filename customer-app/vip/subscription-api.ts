@@ -18,13 +18,19 @@ Deno.serve(async(req)=>{
  try{
  const raw=await req.text();if(raw.length>8192)return reply({error:"INVALID_REQUEST"},400);
  const b=JSON.parse(raw);
- if(b.action==="checkout")return reply({error:"CHECKOUT_PAUSED_FOR_RECONCILIATION"},403);
- if(b.action==="order"){
+ if(b.action==="order"||b.action==="checkout"){
  if(Deno.env.get("ARSENAL_TEST_ORDER_ENABLED")!=="true")return reply({error:"PAYMENT_DISABLED"},403);
  const order=createOrderService({hash,random,findSession:async(digest:string)=>{const {data,error}=await db.from("arsenal_line_sessions").select("line_user_id,expires_at").eq("digest",digest).gt("expires_at",new Date().toISOString()).maybeSingle();if(error)throw Error("SESSION_FAILED");return data?{...data,kind:"member"}:null;},findOpenOrder:async(sub:string)=>{const {data,error}=await db.from("arsenal_test_orders").select("merchant_order_no,status").eq("line_user_id",sub).eq("status","pending").maybeSingle();if(error)throw error;return data;},insertOrder:async(row:unknown)=>{const {error}=await db.from("arsenal_test_orders").insert({...row as Record<string,unknown>,merchant_order_no:String((row as Record<string,unknown>).merchant_order_no).replace(/^A/,"T")});if(error)throw error;}});
  if(b.action==="checkout"&& (Deno.env.get("ARSENAL_TEST_CHECKOUT_ENABLED")!=="true"||typeof b.email!=="string"||b.email.length>50||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email)))return reply({error:"CHECKOUT_DISABLED_OR_INVALID_EMAIL"},403);
- const result=await order((req.headers.get("authorization")||"").replace(/^Bearer /,""));const sandbox={...result,order:result.order.replace(/^A/,"T"),environment:"test"};
- if(b.action==="checkout")return reply(testCheckout({mode:"test",merchant:Deno.env.get("ARSENAL_TEST_MERCHANT_ID"),key:Deno.env.get("ARSENAL_TEST_HASH_KEY"),iv:Deno.env.get("ARSENAL_TEST_HASH_IV")},sandbox,b.email));
+ const token=(req.headers.get("authorization")||"").replace(/^Bearer /,"");
+ const result=await order(token);const sandbox={...result,order:result.order.replace(/^A/,"T"),environment:"test"};
+ if(b.action==="checkout"){
+ const payload=testCheckout({mode:"test",merchant:Deno.env.get("ARSENAL_TEST_MERCHANT_ID"),key:Deno.env.get("ARSENAL_TEST_HASH_KEY"),iv:Deno.env.get("ARSENAL_TEST_HASH_IV")},sandbox,b.email);
+ const {data,error}=await db.rpc("arsenal_claim_test_checkout",{p_digest:await hash(token),p_order:sandbox.order});
+ if(error)throw Error("CHECKOUT_CLAIM_FAILED");
+ if(data!==true)return reply({error:"ORDER_REQUIRES_RECONCILIATION"},409);
+ return reply(payload);
+ }
  return reply(sandbox);
  }
  if(b.action==="start"){
