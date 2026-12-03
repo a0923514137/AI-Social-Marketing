@@ -19,8 +19,8 @@ Deno.serve(async(req)=>{
  const b=JSON.parse(raw);
  if(b.action==="order"){
  if(Deno.env.get("ARSENAL_TEST_ORDER_ENABLED")!=="true")return reply({error:"PAYMENT_DISABLED"},403);
- const order=createOrderService({hash,random,findSession:async(digest:string)=>{const {data,error}=await db.from("arsenal_line_sessions").select("line_user_id,expires_at").eq("digest",digest).gt("expires_at",new Date().toISOString()).maybeSingle();if(error)throw Error("SESSION_FAILED");return data?{...data,kind:"member"}:null;},findOpenOrder:async(sub:string)=>{const {data,error}=await db.from("arsenal_subscriptions").select("merchant_order_no,status").eq("line_user_id",sub).in("status",["pending","active"]).maybeSingle();if(error)throw error;return data;},insertOrder:async(row:unknown)=>{const {error}=await db.from("arsenal_subscriptions").insert(row);if(error)throw error;}});
- return reply(await order((req.headers.get("authorization")||"").replace(/^Bearer /,"")));
+ const order=createOrderService({hash,random,findSession:async(digest:string)=>{const {data,error}=await db.from("arsenal_line_sessions").select("line_user_id,expires_at").eq("digest",digest).gt("expires_at",new Date().toISOString()).maybeSingle();if(error)throw Error("SESSION_FAILED");return data?{...data,kind:"member"}:null;},findOpenOrder:async(sub:string)=>{const {data,error}=await db.from("arsenal_test_orders").select("merchant_order_no,status").eq("line_user_id",sub).eq("status","pending").maybeSingle();if(error)throw error;return data;},insertOrder:async(row:unknown)=>{const {error}=await db.from("arsenal_test_orders").insert({...row as Record<string,unknown>,merchant_order_no:String((row as Record<string,unknown>).merchant_order_no).replace(/^A/,"T")});if(error)throw error;}});
+ const result=await order((req.headers.get("authorization")||"").replace(/^Bearer /,""));return reply({...result,order:result.order.replace(/^A/,"T"),environment:"test"});
  }
  if(b.action==="start"){
  if(typeof b.verifier!=="string"||! /^[A-Za-z0-9_-]{43,128}$/.test(b.verifier))return reply({error:"INVALID_VERIFIER"},400);
