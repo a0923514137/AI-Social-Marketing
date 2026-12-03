@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test customer-app/member.test.mjs customer-app/server/security.test.mjs customer-app/vip/api.test.mjs customer-app/vip/ui.test.mjs customer-app/vip/line-login.test.mjs
+      - run: node --test customer-app/member.test.mjs customer-app/server/security.test.mjs customer-app/vip/api.test.mjs customer-app/vip/ui.test.mjs customer-app/vip/line-login.test.mjs customer-app/vip/test-checkout.test.mjs
       - run: |
           mkdir -p site/app
           cp customer-app/{index.html,style.css,app.js,admin.mjs,member.mjs,post-rules.mjs,patrol.mjs,sw.js,manifest.webmanifest,icon.svg} site/app/
