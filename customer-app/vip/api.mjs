@@ -18,7 +18,7 @@ export function createVipApi({store,admin,origin,clock=()=>new Date()}){
  const now=clock(),month=taiwanMonth(now);
  if(path==="/admin/password"){
  if(!await admin(req))return json({error:"forbidden"},403);
- if(typeof body.password!=="string"||body.password.length<12||body.password.length>128)return json({error:"invalid_password"},400);
+ if(typeof body.password!=="string"||body.password.length<8||body.password.length>128)return json({error:"invalid_password"},400);
  await store.setPassword({month,hash:hashPassword(body.password),enabled:true,version:randomBytes(16).toString("hex")});
  return json({ok:true,month});
  }
