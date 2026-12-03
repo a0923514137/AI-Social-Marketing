@@ -25,9 +25,9 @@ export function createVipApi({store,admin,origin,clock=()=>new Date()}){
  if(path==="/admin/resources"){
  if(!await admin(req))return json({error:"forbidden"},403);
  if(body.action==="list")return json({resources:await store.listResources()});
- if(body.action!=="save"||typeof body.title!=="string"||!body.title.trim()||body.title.length>200||typeof body.content!=="string"||body.content.length>20000||typeof body.published!=="boolean")return json({error:"invalid"},400);
+ if(body.action!=="save"||typeof body.title!=="string"||!body.title.trim()||body.title.length>200||typeof body.content!=="string"||body.content.length>20000||typeof body.published!=="boolean"||!["tool","tutorial","template"].includes(body.category??"tutorial"))return json({error:"invalid"},400);
  if(body.id!==undefined&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.id))return json({error:"invalid"},400);
- await store.saveResource({...(body.id?{id:body.id}:{}),title:body.title.trim(),content:body.content,published:body.published});
+ await store.saveResource({...(body.id?{id:body.id}:{}),title:body.title.trim(),content:body.content,published:body.published,category:body.category??"tutorial"});
  return json({ok:true});
  }
  const record=await store.getPassword(month);
