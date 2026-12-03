@@ -1,5 +1,5 @@
 import {createClient} from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm";
-import {mountAdmin} from "./admin.mjs?v=20261203-v07";
+import {mountAdmin} from "./admin.mjs?v=20261203-v08";
 import {login,loadMembership,membership} from "./member.mjs";
 import {listAccounts,listRules,saveRule,manageRule} from "./post-rules.mjs?v=rules-2";
 
