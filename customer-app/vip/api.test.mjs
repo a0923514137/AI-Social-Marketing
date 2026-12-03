@@ -26,3 +26,13 @@ test("VIP lifecycle, admin restriction, rotation, expiry and rate limit",async()
  limited=false;now=new Date("2026-12-31T16:00:00Z");
  assert.equal((await call("/login",{password:"new-password-123"})).status,503);
 });
+
+test("resource administration requires admin and validates publication",async()=>{
+ const rows=[];const origin="https://example.test";
+ const api=createVipApi({origin,admin:async r=>r.headers.get("x-test-admin")==="yes",store:{consumeRateLimit:async()=>true,listResources:async()=>rows,saveResource:async r=>rows.push(r)}});
+ const call=(body,authorized=true)=>api(new Request(origin+"/admin/resources",{method:"POST",headers:{origin,"x-test-admin":authorized?"yes":"no"},body:JSON.stringify(body)}));
+ assert.equal((await call({action:"list"},false)).status,403);
+ assert.equal((await call({action:"save",title:"",content:"x",published:true})).status,400);
+ assert.equal((await call({action:"save",title:"AI 教學",content:"test",published:false})).status,200);
+ assert.equal((await (await call({action:"list"})).json()).resources[0].published,false);
+});
