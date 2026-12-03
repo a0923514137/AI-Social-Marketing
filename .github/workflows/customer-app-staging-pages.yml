@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [customer-app-v1]
-    paths: ['customer-app/index.html', 'customer-app/app.js', 'customer-app/style.css', '.github/workflows/customer-app-staging-pages.yml']
+    paths: ['customer-app/index.html', 'customer-app/app.js', 'customer-app/style.css', 'customer-app/admin.mjs', 'customer-app/vip/**', '.github/workflows/customer-app-staging-pages.yml']
 permissions:
   contents: read
   pages: write
@@ -20,10 +20,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test customer-app/member.test.mjs customer-app/server/security.test.mjs
+      - run: node --test customer-app/member.test.mjs customer-app/server/security.test.mjs customer-app/vip/api.test.mjs
       - run: |
           mkdir -p site/app
           cp customer-app/{index.html,style.css,app.js,admin.mjs,member.mjs,post-rules.mjs,patrol.mjs,sw.js,manifest.webmanifest,icon.svg} site/app/
+          mkdir -p site/app/vip
+          cp customer-app/vip/index.html site/app/vip/
           touch site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
