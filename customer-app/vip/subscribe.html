@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 軍火庫訂閱</title>
+<style>body{font:17px system-ui,sans-serif;background:#f4f8fc;color:#17334d;margin:0}main{max-width:440px;margin:48px auto;padding:24px;background:white;border-radius:16px}button{background:#087d42;color:white;border:0;padding:14px;border-radius:8px;width:100%;font:inherit}button:disabled{opacity:.5}a{color:#17649a}</style>
+<main><a href="./">返回軍火庫</a><h1>AI 軍火庫 VIP</h1><h2>NT$60／月</h2><p>使用股市 LINE 官方帳號的既有會員身分登入。</p><button id="login">LINE 登入</button><p id="status" role="status">測試候選版，尚未開放付款。</p><button id="pay" disabled>信用卡定期定額（尚未開放）</button></main>
+<script type="module">
+import {createClient} from "https://esm.sh/@supabase/supabase-js@2.49.4";
+const client=createClient("https://eziafqttckcdvjxxvxsv.supabase.co","sb_publishable__9xvLoLk4PEXD9WFJ_CSig_9lsfv7ev",{auth:{flowType:"pkce",persistSession:true,autoRefreshToken:false,storageKey:"arsenal-subscribe-auth"}});
+const status=document.querySelector("#status"), login=document.querySelector("#login");
+login.onclick=async()=>{login.disabled=true;try{const {error}=await client.auth.signInWithOAuth({provider:"custom:line-oauth",options:{redirectTo:location.origin+location.pathname,scopes:"openid profile"}});if(error)throw error;}catch{status.textContent="無法啟動 LINE 登入，請稍後重試。";login.disabled=false;}};
+const {data,error}=await client.auth.getSession();
+if(!error&&data.session){status.textContent="已取得登入工作階段，仍須伺服器確認 LINE 會員身分。付款尚未開放。";}
+</script></html>
