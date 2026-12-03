@@ -25,7 +25,7 @@ jobs:
           mkdir -p site/app
           cp customer-app/{index.html,style.css,app.js,admin.mjs,member.mjs,post-rules.mjs,patrol.mjs,sw.js,manifest.webmanifest,icon.svg} site/app/
           mkdir -p site/app/vip
-          cp customer-app/vip/index.html site/app/vip/
+          cp customer-app/vip/{index.html,admin.html} site/app/vip/
           cp -R customer-app/vip/assets site/app/vip/
           test -f site/app/vip/assets/q-family.png
           node --check site/app/vip/assets/finance.js
