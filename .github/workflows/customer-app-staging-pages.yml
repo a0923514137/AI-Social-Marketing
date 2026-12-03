@@ -26,6 +26,11 @@ jobs:
           cp customer-app/{index.html,style.css,app.js,admin.mjs,member.mjs,post-rules.mjs,patrol.mjs,sw.js,manifest.webmanifest,icon.svg} site/app/
           mkdir -p site/app/vip
           cp customer-app/vip/index.html site/app/vip/
+          cp -R customer-app/vip/assets site/app/vip/
+          test -f site/app/vip/assets/q-family.png
+          node --check site/app/vip/assets/finance.js
+          node --check site/app/vip/assets/budget-core.js
+          node --check site/app/vip/assets/skills-math.js
           touch site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
