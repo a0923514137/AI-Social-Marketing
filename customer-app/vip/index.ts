@@ -12,8 +12,8 @@ const admin=async(req:Request)=>{
  const client=createClient(url,anon,{global:{headers:{Authorization:auth}},auth:{persistSession:false,autoRefreshToken:false}});
  const {data:u,error:e}=await client.auth.getUser(auth.slice(7));
  if(e||!u.user)return false;
- const {data,error}=await client.rpc("app_is_admin");
- return !error&&data===true;
+ const {data,error}=await db.from("arsenal_admins").select("user_id").eq("user_id",u.user.id).maybeSingle();
+ return !error&&data?.user_id===u.user.id;
 };
 const api=createVipApi({store:createStore(db),admin,origin});
 Deno.serve(async(req)=>{
