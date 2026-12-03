@@ -9,5 +9,14 @@ const client=createClient("https://eziafqttckcdvjxxvxsv.supabase.co","sb_publish
 const status=document.querySelector("#status"), login=document.querySelector("#login");
 login.onclick=async()=>{login.disabled=true;try{const {error}=await client.auth.signInWithOAuth({provider:"custom:line-oauth",options:{redirectTo:location.origin+location.pathname,scopes:"openid profile"}});if(error)throw error;}catch{status.textContent="無法啟動 LINE 登入，請稍後重試。";login.disabled=false;}};
 const {data,error}=await client.auth.getSession();
-if(!error&&data.session){status.textContent="已取得登入工作階段，仍須伺服器確認 LINE 會員身分。付款尚未開放。";}
+if(!error&&data.session){status.textContent="正在確認 LINE 會員身分…";
+try{
+ const s=data.session;
+ if(!s.provider_token)throw new Error("RELOGIN");
+ const r=await fetch("https://eziafqttckcdvjxxvxsv.supabase.co/functions/v1/arsenal-subscription",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+s.access_token},body:JSON.stringify({action:"verify",providerToken:s.provider_token})});
+ const result=await r.json();
+ if(!r.ok||result.verified!==true)throw new Error("VERIFY_FAILED");
+ status.textContent="LINE 既有會員驗證成功！付款尚未開放。";
+}catch{status.textContent="會員驗證未通過，請重新 LINE 登入，並確認已加入股市 LINE 官方帳號。";}
+}
 </script></html>
