@@ -1,0 +1,11 @@
+BEGIN;
+CREATE TABLE public.arsenal_oauth_states(state_digest text PRIMARY KEY, verifier_digest text NOT NULL, nonce text NOT NULL, expires_at timestamptz NOT NULL);
+CREATE TABLE public.arsenal_line_sessions(digest text PRIMARY KEY,line_user_id text NOT NULL REFERENCES line_membership_staging.members(line_user_id),expires_at timestamptz NOT NULL);
+ALTER TABLE public.arsenal_oauth_states ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.arsenal_line_sessions ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.arsenal_oauth_states,public.arsenal_line_sessions FROM PUBLIC,anon,authenticated,service_role;
+GRANT SELECT,INSERT,DELETE ON public.arsenal_oauth_states,public.arsenal_line_sessions TO service_role;
+CREATE FUNCTION public.arsenal_consume_oauth_state(p_state text,p_verifier text) RETURNS text LANGUAGE sql SECURITY INVOKER SET search_path='' AS $$ DELETE FROM public.arsenal_oauth_states WHERE state_digest=p_state AND verifier_digest=p_verifier AND expires_at>now() RETURNING nonce $$;
+REVOKE ALL ON FUNCTION public.arsenal_consume_oauth_state(text,text) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.arsenal_consume_oauth_state(text,text) TO service_role;
+COMMIT;
