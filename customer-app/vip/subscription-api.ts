@@ -29,5 +29,5 @@ Deno.serve(async(req)=>{
  return reply(await login(b));
  }
  return reply({error:"PAYMENT_DISABLED"},403);
- }catch{return reply({error:"LOGIN_FAILED"},403);}
+ }catch(e){const allowed=["INVALID_CALLBACK","INVALID_STATE","TOKEN_EXCHANGE_FAILED","ID_TOKEN_REQUIRED","ID_TOKEN_INVALID","IDENTITY_INVALID","MEMBER_NOT_FOUND","LOOKUP_FAILED","STATE_FAILED","SESSION_FAILED","STATE_STORAGE_FAILED"];const reason=e instanceof Error&&allowed.includes(e.message)?e.message:"LOGIN_FAILED";console.warn("arsenal_login_failure",reason);return reply({error:reason},403);}
 });
