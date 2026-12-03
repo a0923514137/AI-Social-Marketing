@@ -1,4 +1,5 @@
 import {createClient} from "npm:@supabase/supabase-js@2.49.4";
+import {parseTestNotification} from "./test-notify.mjs";
 import {testCheckout} from "./test-checkout.mjs";
 import {createOrderService} from "./order.mjs";
 import {createLineLogin} from "./line-login.mjs";
@@ -10,6 +11,21 @@ const challenge=async(s:string)=>btoa(String.fromCharCode(...new Uint8Array(awai
 Deno.serve(async(req)=>{
  const headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"content-type,authorization","Access-Control-Allow-Methods":"POST,OPTIONS","Cache-Control":"no-store","Vary":"Origin"};
  const reply=(body:unknown,status=200)=>Response.json(body,{status,headers});
+ if(new URL(req.url).pathname.endsWith("/test-notify")){
+ if(req.method!=="POST")return new Response("METHOD_NOT_ALLOWED",{status:405});
+ try{
+ if(!(req.headers.get("content-type")||"").startsWith("application/x-www-form-urlencoded"))return new Response("INVALID_TYPE",{status:415});
+ const raw=await req.text();if(raw.length>65536)return new Response("INVALID_SIZE",{status:400});
+ const form=new URLSearchParams(raw);if(form.getAll("Period").length!==1)return new Response("INVALID_NOTIFICATION",{status:400});
+ const n=parseTestNotification(form.get("Period"),{mode:"test",merchant:Deno.env.get("ARSENAL_TEST_MERCHANT_ID"),key:Deno.env.get("ARSENAL_TEST_HASH_KEY"),iv:Deno.env.get("ARSENAL_TEST_HASH_IV")});
+ const {data:o,error:e}=await db.from("arsenal_test_orders").select("id,created_at,checkout_issued_at,status").eq("merchant_order_no",n.order).maybeSingle();
+ if(e)throw Error("LOOKUP_FAILED");
+ if(!o||!o.checkout_issued_at||!["pending","test_completed"].includes(o.status)||Date.parse(n.paidAt)<Date.parse(o.created_at)-300000)return new Response("ORDER_MISMATCH",{status:400});
+ const {error}=await db.from("arsenal_test_notifications").upsert({order_id:o.id,trade_no:n.trade,period_no:n.period,paid_at:n.paidAt,amount:n.amount},{onConflict:"order_id,trade_no,period_no,paid_at",ignoreDuplicates:true});
+ if(error)throw Error("INBOX_FAILED");
+ return new Response("SUCCESS",{status:200});
+ }catch{return new Response("NOTIFICATION_REJECTED",{status:400});}
+ }
  if(req.headers.get("origin")!==origin)return reply({error:"ORIGIN_DENIED"},403);
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(req.method!=="POST")return reply({error:"METHOD_NOT_ALLOWED"},405);
