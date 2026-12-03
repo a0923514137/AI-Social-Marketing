@@ -5,12 +5,12 @@ export function taiwanMonth(now=new Date()){
  return p.find(x=>x.type==="year").value+"-"+p.find(x=>x.type==="month").value;
 }
 export function hashPassword(password){
- if(typeof password!=="string"||password.length<12||password.length>128)throw new Error("invalid_password");
+ if(typeof password!=="string"||password.length<8||password.length>128)throw new Error("invalid_password");
  const salt=randomBytes(16).toString("hex");
  return salt+":"+scryptSync(password,salt,64).toString("hex");
 }
 export function verifyMonthlyPassword(password,record,now=new Date()){
- if(!record||record.month!==taiwanMonth(now)||record.enabled!==true||typeof password!=="string"||password.length<12||password.length>128)return false;
+ if(!record||record.month!==taiwanMonth(now)||record.enabled!==true||typeof password!=="string"||password.length<8||password.length>128)return false;
  if(typeof record.hash!=="string"||! /^[a-f0-9]{32}:[a-f0-9]{128}$/.test(record.hash))return false;
  const [salt,hash]=record.hash.split(":");
  return timingSafeEqual(scryptSync(password,salt,64),Buffer.from(hash,"hex"));
