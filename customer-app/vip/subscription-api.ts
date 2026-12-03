@@ -1,4 +1,5 @@
 import {createClient} from "npm:@supabase/supabase-js@2.49.4";
+import {createOrderService} from "./order.mjs";
 import {createLineLogin} from "./line-login.mjs";
 const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}});
 const origin="https://a0923514137.github.io",redirectUri=origin+"/AI-Social-Marketing/app/vip/subscribe.html",channelId="2012904849";
@@ -16,6 +17,11 @@ Deno.serve(async(req)=>{
  try{
  const raw=await req.text();if(raw.length>8192)return reply({error:"INVALID_REQUEST"},400);
  const b=JSON.parse(raw);
+ if(b.action==="order"){
+ if(Deno.env.get("ARSENAL_TEST_ORDER_ENABLED")!=="true")return reply({error:"PAYMENT_DISABLED"},403);
+ const order=createOrderService({hash,random,findSession:async(digest:string)=>{const {data,error}=await db.from("arsenal_line_sessions").select("line_user_id,expires_at").eq("digest",digest).gt("expires_at",new Date().toISOString()).maybeSingle();if(error)throw Error("SESSION_FAILED");return data?{...data,kind:"member"}:null;},findOpenOrder:async(sub:string)=>{const {data,error}=await db.from("arsenal_subscriptions").select("merchant_order_no,status").eq("line_user_id",sub).in("status",["pending","active"]).maybeSingle();if(error)throw error;return data;},insertOrder:async(row:unknown)=>{const {error}=await db.from("arsenal_subscriptions").insert(row);if(error)throw error;}});
+ return reply(await order((req.headers.get("authorization")||"").replace(/^Bearer /,"")));
+ }
  if(b.action==="start"){
  if(typeof b.verifier!=="string"||! /^[A-Za-z0-9_-]{43,128}$/.test(b.verifier))return reply({error:"INVALID_VERIFIER"},400);
  const state=random(),nonce=random();
