@@ -10,9 +10,9 @@ export function createVipApi({store,admin,origin,clock=()=>new Date()}){
  try{
  const path=new URL(req.url).pathname;
  if(req.method!=="POST"||req.headers.get("origin")!==origin)return json({error:"forbidden"},403);
- if(!["/login","/admin/password","/resources"].includes(path))return json({error:"not_found"},404);
+ if(!["/login","/admin/password","/resources","/admin/resources"].includes(path))return json({error:"not_found"},404);
  if(!await store.consumeRateLimit(req,path))return json({error:"rate_limited"},429);
- const raw=await req.text();if(raw.length>4096)return json({error:"invalid"},400);
+ const raw=await req.text();if(raw.length>(path==="/admin/resources"?65536:4096))return json({error:"invalid"},400);
  let body;try{body=JSON.parse(raw)}catch{return json({error:"invalid"},400)}
  if(!body||typeof body!=="object")return json({error:"invalid"},400);
  const now=clock(),month=taiwanMonth(now);
@@ -21,6 +21,14 @@ export function createVipApi({store,admin,origin,clock=()=>new Date()}){
  if(typeof body.password!=="string"||body.password.length<8||body.password.length>128)return json({error:"invalid_password"},400);
  await store.setPassword({month,hash:hashPassword(body.password),enabled:true,version:randomBytes(16).toString("hex")});
  return json({ok:true,month});
+ }
+ if(path==="/admin/resources"){
+ if(!await admin(req))return json({error:"forbidden"},403);
+ if(body.action==="list")return json({resources:await store.listResources()});
+ if(body.action!=="save"||typeof body.title!=="string"||!body.title.trim()||body.title.length>200||typeof body.content!=="string"||body.content.length>20000||typeof body.published!=="boolean")return json({error:"invalid"},400);
+ if(body.id!==undefined&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.id))return json({error:"invalid"},400);
+ await store.saveResource({...(body.id?{id:body.id}:{}),title:body.title.trim(),content:body.content,published:body.published});
+ return json({ok:true});
  }
  const record=await store.getPassword(month);
  if(!record||!record.enabled||!record.version)return json({error:"unavailable"},503);
