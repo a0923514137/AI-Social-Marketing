@@ -27,6 +27,11 @@ jobs:
           mkdir -p site/app/vip
           cp customer-app/vip/{index.html,admin.html,subscribe.html} site/app/vip/
           cp -R customer-app/vip/assets site/app/vip/
+          cmp customer-app/vip/index.html site/app/vip/index.html
+          grep -Fq '大叔的AI軍火庫' site/app/vip/index.html
+          grep -Fq 'id="member-login"' site/app/vip/index.html
+          cp site/app/vip/index.html site/app/vip/v12-4.html
+          printf '%s\n' "$GITHUB_SHA" > site/app/vip/version.txt
           test -f site/app/vip/assets/q-family.png
           node --check site/app/vip/assets/finance.js
           node --check site/app/vip/assets/budget-core.js
