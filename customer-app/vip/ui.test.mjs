@@ -2,44 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import fs from 'node:fs';
-const read=p=>fs.readFileSync(new URL(p,import.meta.url),'utf8');
-function setup(){
- const nodes=new Map(), cards=[];
- function el(){return {children:[],dataset:{},hidden:false,value:'',textContent:'',append(...x){this.children.push(...x)},replaceChildren(){this.children=[]},setAttribute(){},addEventListener(k,f){this[k]=f},querySelector(){return this.button??=el()}}}
+const html=fs.readFileSync(new URL('./index.html',import.meta.url),'utf8');
+function setup({token=null,status=200,paidUntil='2099-01-01T00:00:00Z',search='',state=null,verifier=null}={}){
+ const nodes=new Map(), storage=new Map(), requests=[];
+ if(token)storage.set('arsenal-line-session',token);
+ if(state)storage.set('arsenal-state',state);
+ if(verifier)storage.set('arsenal-pkce',verifier);
+ function el(){return {children:[],value:'',_text:'',get textContent(){return this._text},set textContent(v){this._text=v;this.children=[]},append(...x){this.children.push(...x)},replaceChildren(){this.children=[];this._text=''},querySelectorAll(s){assert.equal(s,'button');return this.buttons??=[el(),el()]},showModal(){this.open=true},close(){this.open=false}}}
  const get=id=>{if(!nodes.has(id))nodes.set(id,el());return nodes.get(id)};
- const doc={querySelector:get,getElementById:id=>{for(const n of nodes.values())for(const l of n.children)for(const i of l.children)if(i.id===id)return i;return get(id)},createElement:el,querySelectorAll:()=>cards};
- let accepted=true, token='a'.repeat(64);
- const ctx=vm.createContext({document:doc,MutationObserver:class{observe(){}},sessionStorage:{getItem:key=>key==='arsenal-line-session'?token:null},fetch:async (url,options)=>{assert.ok(url.endsWith('/member/resources'));assert.equal(options.headers.Authorization,'Bearer '+token);return {ok:accepted,status:403,json:async()=>({paidUntil:'2027-01-01T00:00:00Z',resources:[{category:'tutorial',title:'LINE 股票教學',content:'測試'}]})}}});
- ctx.window=ctx;
- for(const p of ['finance','budget-core','skills-math'])vm.runInContext(read('./assets/'+p+'.js'),ctx);
- vm.runInContext(read('./index.html').match(/<script>([\s\S]*?)<\/script>/)[1],ctx);
- return {ctx,get,doc,cards,reject(){accepted=false},logout(){token=null}};
+ const ctx=vm.createContext({document:{getElementById:get,createElement:el},URL,URLSearchParams,location:{search,pathname:'/app/vip/'},history:{replaceState(){}},sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},fetch:async(url,opt)=>{requests.push({url,opt});if(url.endsWith('/arsenal-subscription'))return {ok:true,json:async()=>({verified:true,session:'callback-token'})};assert.ok(url.endsWith('/member/resources'));assert.equal(opt.headers.Authorization,'Bearer '+storage.get('arsenal-line-session'));return {ok:status===200,status,json:async()=>({paidUntil,resources:[{title:'VIP 教學',content:'private content'}]})}}});
+ const run=s=>vm.runInContext(s,ctx);
+ const ready=run(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
+ return {get,run,ready,storage,requests};
 }
-test('login and finance calculation handler',async()=>{
- const {get,doc,reject}=setup();
- await get('form').submit({preventDefault(){}});
- assert.equal(get('#finance-panel').hidden,false);
- doc.getElementById('calc-income').value='50000';
- doc.getElementById('calc-living').value='47000';
- get('#unit').value='hour';
- get('#calculate').onclick();
- assert.match(get('#finance-output').textContent,/可投資試算：NT\$3,000/);
- assert.match(get('#finance-output').textContent,/20年計畫資產/);
- doc.getElementById('calc-living').value='47001';
- get('#calculate').onclick();
- assert.match(get('#finance-output').textContent,/可投資試算：NT\$0/);
- reject();await get('form').submit({preventDefault(){}});
- assert.equal(get('#finance-panel').hidden,true);
-});
-test('resource categories and search',()=>{
- const {ctx,get,cards}=setup();
- const tags=vm.runInContext('resourceTags({category:"tutorial",title:"LINE 股票教學"})',ctx);
- assert.equal(tags,'tutorial line stock');
- for(const [title,tag] of [['自動回覆','automation'],['剪輯','video'],['財務','finance'],['電商','commerce'],['原始碼','download']])assert.ok(vm.runInContext('resourceTags('+JSON.stringify({category:'tool',title})+')',ctx).split(' ').includes(tag));
- cards.push({dataset:{tags},textContent:'LINE 股票教學'},{dataset:{tags:'finance'},textContent:'財務'});
- get('#nav').children[5].onclick();
- assert.equal(cards[0].hidden,false);assert.equal(cards[1].hidden,true);
- get('#search').value='不存在';get('#search').input();assert.equal(cards[0].hidden,true);
-});
-
-test('missing LINE session keeps VIP tools hidden',async()=>{const {get,logout}=setup();logout();await get('form').submit({preventDefault(){}});assert.equal(get('#finance-panel').hidden,true);assert.equal(get('#resources').hidden,true);assert.match(get('#status').textContent,/LINE/);});
+test('catalog categories, search and download placeholder',async()=>{const {get,run,ready}=setup();await ready;assert.equal(get('cards').children.length,6);run("select('LINE 系統')");assert.equal(get('cards').children.length,2);get('search').value='不存在';get('search').oninput();assert.equal(get('cards').children.length,0);run("select('下載專區')");get('search').value='';get('search').oninput();assert.equal(get('cards').children.length,6);get('cards').children[0].buttons[1].onclick();assert.equal(get('dt').textContent,'下載尚未開放');});
+test('guest cannot see VIP resources',async()=>{const {run,ready,requests,get}=setup();await ready;run('vip()');assert.equal(requests.length,0);assert.equal(run('member.kind'),'guest');assert.equal(get('db').children.some(x=>x.textContent==='private content'),false);});
+test('verified VIP resources and logout',async()=>{const {run,ready,get,storage}=setup({token:'valid'});await ready;assert.equal(run('member.kind'),'vip');run('vip()');assert.match(get('db').textContent,/VIP 到期日/);assert.ok(get('db').children.some(x=>x.textContent==='private content'));get('db').children.find(x=>x.textContent==='登出').onclick();assert.equal(storage.has('arsenal-line-session'),false);assert.equal(run('member.resources.length'),0);run('vip()');assert.equal(get('db').children.some(x=>x.textContent==='private content'),false);});
+for(const [status,kind] of [[401,'guest'],[403,'restricted'],[500,'unknown']])test('resource denial '+status,async()=>{const {run,ready,storage}=setup({token:'valid',status});await ready;assert.equal(run('member.kind'),kind);assert.equal(run('member.resources.length'),0);if(status===401)assert.equal(storage.has('arsenal-line-session'),false);});
+test('expired response fails closed',async()=>{const {run,ready}=setup({token:'valid',paidUntil:'2000-01-01T00:00:00Z'});await ready;assert.equal(run('member.kind'),'unknown');assert.equal(run('member.resources.length'),0);});
+test('OAuth callback validates state and retrieves resources',async()=>{const {run,ready,storage,requests}=setup({search:'?code=test&state=expected',state:'expected',verifier:'verifier'});await ready;assert.equal(run('member.kind'),'vip');assert.equal(storage.get('arsenal-line-session'),'callback-token');assert.equal(storage.has('arsenal-state'),false);assert.equal(requests.length,2);});
+test('OAuth callback rejects mismatched state',async()=>{const {ready,requests,storage,get}=setup({search:'?code=test&state=wrong',state:'expected',verifier:'verifier'});await ready;assert.equal(requests.length,0);assert.equal(storage.has('arsenal-line-session'),false);assert.match(get('db').textContent,/驗證失敗/);});
