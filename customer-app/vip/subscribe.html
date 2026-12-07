@@ -1,20 +1,55 @@
 <!doctype html>
 <html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI 軍火庫訂閱</title>
-<style>body{font:17px system-ui,sans-serif;background:#f4f8fc;color:#17334d;margin:0}main{max-width:440px;margin:48px auto;padding:24px;background:white;border-radius:16px}button{background:#087d42;color:white;border:0;padding:14px;border-radius:8px;width:100%;font:inherit}button:disabled{opacity:.5}a{color:#17649a}</style>
-<main><a href="./v12-4.html">返回軍火庫</a><h1>AI 軍火庫 VIP</h1><h2>NT$60／30天</h2><p>使用股市 LINE 官方帳號的既有會員身分登入。</p><button id="login">LINE 登入</button><p id="status" role="status">付款暫停。請先登入 LINE。</p><p>目前尚未開放付款。</p><button id="pay" disabled>付款暫停</button><p><a href="./v12-4.html">返回資源中心</a></p></main>
+<style>body{font:17px system-ui,sans-serif;background:#f4f8fc;color:#17334d;margin:0}main{max-width:440px;margin:48px auto;padding:24px;background:white;border-radius:16px}button{background:#087d42;color:white;border:0;padding:14px;border-radius:8px;width:100%;font:inherit}button:disabled{opacity:.5}button{margin:8px 0}input,textarea{display:block;box-sizing:border-box;width:100%;font:inherit;padding:12px;margin:6px 0 16px;border:1px solid #b7c5d1;border-radius:8px}label{font-weight:600}a{color:#17649a}</style>
+<main><a href="./v12-4.html">返回軍火庫</a><h1>AI 軍火庫 VIP</h1><h2>NT$60／30天</h2><p>使用股市 LINE 官方帳號的既有會員身分登入。</p><button id="login">LINE 登入</button><p id="status" role="status">請先登入 LINE。</p><section id="transfer-panel" hidden>
+<h3>銀行轉帳回報</h3>
+<p>會費 NT$60／30 天。請先依官方 LINE 提供的匯款資訊完成轉帳，再按下轉帳回報。</p>
+<p>本頁不會自動扣款；須由管理員確認實際入帳後才會開通 VIP。</p>
+<button id="report" type="button">送出轉帳回報</button>
+</section>
+<button id="refresh" type="button">查詢審核狀態</button>
+<p id="payment-status" role="status">請先 LINE 登入，才能查詢轉帳回報狀態。</p><p><a href="./v12-4.html">返回資源中心</a></p></main>
 <script type="module">
 const endpoint="https://eziafqttckcdvjxxvxsv.supabase.co/functions/v1/arsenal-subscription";
 const status=document.querySelector("#status"),login=document.querySelector("#login");
 const call=async(body,token)=>{const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error||"LOGIN_FAILED");return j;};
 login.onclick=async()=>{login.disabled=true;try{const verifier=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");sessionStorage.setItem("arsenal-pkce",verifier);const j=await call({action:"start",verifier});const url=new URL(j.url);if(url.origin!=="https://access.line.me"||url.pathname!=="/oauth2/v2.1/authorize")throw Error("INVALID_URL");sessionStorage.setItem("arsenal-state",url.searchParams.get("state"));location.assign(url.href);}catch(e){status.textContent=e.message==="LOGIN_NOT_CONFIGURED"?"登入服務尚未設定完成。":"無法啟動 LINE 登入，請稍後重試。";login.disabled=false;}};
+const paymentStatus=document.querySelector("#payment-status");
+const report=document.querySelector("#report"),refresh=document.querySelector("#refresh"),panel=document.querySelector("#transfer-panel");
+const session=()=>sessionStorage.getItem("arsenal-line-session");
+let busy=false;
+async function refreshReport(){
+ if(busy)return;busy=true;panel.hidden=true;refresh.disabled=true;
+ try{
+ if(!session())throw Error("AUTH_REQUIRED");
+ const j=await call({action:"transfer-status"},session());
+ if(j.report===null){panel.hidden=false;paymentStatus.textContent="目前沒有待審核回報。已開通會員請至資源中心確認權限。";}
+ else if(j.report?.status==="pending"&&j.report.amount===60){paymentStatus.textContent="已收到轉帳回報，等待管理員確認入帳。";}
+ else throw Error("UNEXPECTED_RESPONSE");
+ }catch(e){paymentStatus.textContent=e.message==="AUTH_REQUIRED"?"請重新登入 LINE。":"無法確認審核狀態，請重新查詢。";}
+ finally{busy=false;refresh.disabled=false;}
+}
+refresh.onclick=refreshReport;
+report.onclick=async()=>{
+ if(busy||panel.hidden)return;
+ if(!confirm("確認已完成 NT$60 轉帳？"))return;
+ busy=true;panel.hidden=true;refresh.disabled=true;
+ try{
+ const j=await call({action:"transfer-report"},session());
+ if(j.report?.status!=="pending"||j.report.amount!==60||typeof j.duplicate!=="boolean")throw Error("UNEXPECTED_RESPONSE");
+ paymentStatus.textContent="已收到轉帳回報，等待管理員確認入帳。";
+ }catch(e){paymentStatus.textContent="回報結果尚未確認，請先查詢審核狀態。";}
+ finally{busy=false;refresh.disabled=false;}
+};
 const p=new URLSearchParams(location.search);
 if(p.has("code")||p.has("error")){
  history.replaceState(null,"",location.pathname);
  login.disabled=true;
  const verifier=sessionStorage.getItem("arsenal-pkce"),state=sessionStorage.getItem("arsenal-state");
  sessionStorage.removeItem("arsenal-pkce");sessionStorage.removeItem("arsenal-state");
- try{if(!verifier||!state||state!==p.get("state")||p.has("error"))throw Error("INVALID_CALLBACK");status.textContent="正在驗證 LINE 會員…";const j=await call({action:"callback",code:p.get("code"),state,verifier});if(j.verified!==true||!j.session)throw Error("LOGIN_FAILED");sessionStorage.setItem("arsenal-line-session",j.session);status.textContent="LINE 會員驗證成功，正在返回軍火庫。";location.replace("./v12-4.html");}catch{status.textContent="LINE 登入未完成，請重新登入。";}finally{login.disabled=false;}
+ try{if(!verifier||!state||state!==p.get("state")||p.has("error"))throw Error("INVALID_CALLBACK");status.textContent="正在驗證 LINE 會員…";const j=await call({action:"callback",code:p.get("code"),state,verifier});if(j.verified!==true||!j.session)throw Error("LOGIN_FAILED");sessionStorage.setItem("arsenal-line-session",j.session);status.textContent="LINE 會員驗證成功。";await refreshReport();}catch{status.textContent="LINE 登入未完成，請重新登入。";}finally{login.disabled=false;}
 }
-const pay=document.querySelector("#pay");pay.disabled=true;pay.textContent="付款暫停";
+
+if(session()&&!p.has("code")&&!p.has("error")){status.textContent="已登入 LINE，正在查詢會員回報。";await refreshReport();}
 </script></html>
