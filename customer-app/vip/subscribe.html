@@ -14,7 +14,7 @@
 const endpoint="https://eziafqttckcdvjxxvxsv.supabase.co/functions/v1/arsenal-subscription";
 const status=document.querySelector("#status"),login=document.querySelector("#login");
 const call=async(body,token)=>{const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error||"LOGIN_FAILED");return j;};
-login.onclick=async()=>{login.disabled=true;try{const verifier=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");sessionStorage.setItem("arsenal-pkce",verifier);const j=await call({action:"start",verifier});const url=new URL(j.url);if(url.origin!=="https://access.line.me"||url.pathname!=="/oauth2/v2.1/authorize")throw Error("INVALID_URL");sessionStorage.setItem("arsenal-state",url.searchParams.get("state"));location.assign(url.href);}catch(e){status.textContent=e.message==="LOGIN_NOT_CONFIGURED"?"登入服務尚未設定完成。":"無法啟動 LINE 登入，請稍後重試。";login.disabled=false;}};
+login.onclick=async()=>{login.disabled=true;try{const verifier=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");sessionStorage.setItem("arsenal-login-return","subscribe");sessionStorage.setItem("arsenal-pkce",verifier);const j=await call({action:"start",verifier});const url=new URL(j.url);if(url.origin!=="https://access.line.me"||url.pathname!=="/oauth2/v2.1/authorize")throw Error("INVALID_URL");sessionStorage.setItem("arsenal-state",url.searchParams.get("state"));location.assign(url.href);}catch(e){status.textContent=e.message==="LOGIN_NOT_CONFIGURED"?"登入服務尚未設定完成。":"無法啟動 LINE 登入，請稍後重試。";login.disabled=false;}};
 const paymentStatus=document.querySelector("#payment-status");
 const report=document.querySelector("#report"),refresh=document.querySelector("#refresh"),panel=document.querySelector("#transfer-panel");
 const session=()=>sessionStorage.getItem("arsenal-line-session");
@@ -47,8 +47,8 @@ if(p.has("code")||p.has("error")){
  history.replaceState(null,"",location.pathname);
  login.disabled=true;
  const verifier=sessionStorage.getItem("arsenal-pkce"),state=sessionStorage.getItem("arsenal-state");
- sessionStorage.removeItem("arsenal-pkce");sessionStorage.removeItem("arsenal-state");
- try{if(!verifier||!state||state!==p.get("state")||p.has("error"))throw Error("INVALID_CALLBACK");status.textContent="正在驗證 LINE 會員…";const j=await call({action:"callback",code:p.get("code"),state,verifier});if(j.verified!==true||!j.session)throw Error("LOGIN_FAILED");sessionStorage.setItem("arsenal-line-session",j.session);status.textContent="LINE 會員驗證成功。";await refreshReport();}catch{status.textContent="LINE 登入未完成，請重新登入。";}finally{login.disabled=false;}
+ const returnTo=sessionStorage.getItem("arsenal-login-return");sessionStorage.removeItem("arsenal-login-return");sessionStorage.removeItem("arsenal-pkce");sessionStorage.removeItem("arsenal-state");sessionStorage.removeItem("arsenal-line-session");
+ try{if(!verifier||!state||state!==p.get("state")||p.has("error"))throw Error("INVALID_CALLBACK");status.textContent="正在驗證 LINE 會員…";const j=await call({action:"callback",code:p.get("code"),state,verifier});if(j.verified!==true||!j.session)throw Error("LOGIN_FAILED");sessionStorage.setItem("arsenal-line-session",j.session);status.textContent="LINE 會員驗證成功。";if(returnTo==="resources"){location.replace("./v12-4.html");}else{await refreshReport();}}catch{status.textContent="LINE 登入未完成，請重新登入。";}finally{login.disabled=false;}
 }
 
 if(session()&&!p.has("code")&&!p.has("error")){status.textContent="已登入 LINE，正在查詢會員回報。";await refreshReport();}
