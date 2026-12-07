@@ -47,8 +47,8 @@ if(p.has("code")||p.has("error")){
  history.replaceState(null,"",location.pathname);
  login.disabled=true;
  const verifier=sessionStorage.getItem("arsenal-pkce"),state=sessionStorage.getItem("arsenal-state");
- const returnTo=sessionStorage.getItem("arsenal-login-return");sessionStorage.removeItem("arsenal-login-return");sessionStorage.removeItem("arsenal-pkce");sessionStorage.removeItem("arsenal-state");sessionStorage.removeItem("arsenal-line-session");
- try{if(!verifier||!state||state!==p.get("state")||p.has("error"))throw Error("INVALID_CALLBACK");status.textContent="正在驗證 LINE 會員…";const j=await call({action:"callback",code:p.get("code"),state,verifier});if(j.verified!==true||!j.session)throw Error("LOGIN_FAILED");sessionStorage.setItem("arsenal-line-session",j.session);status.textContent="LINE 會員驗證成功。";if(returnTo==="resources"){location.replace("./v12-4.html");}else{await refreshReport();}}catch{status.textContent="LINE 登入未完成，請重新登入。";}finally{login.disabled=false;}
+ sessionStorage.removeItem("arsenal-login-return");sessionStorage.removeItem("arsenal-pkce");sessionStorage.removeItem("arsenal-state");sessionStorage.removeItem("arsenal-line-session");
+ try{if(!verifier||!state||state!==p.get("state")||p.has("error"))throw Error("INVALID_CALLBACK");status.textContent="正在驗證 LINE 會員…";const j=await call({action:"callback",code:p.get("code"),state,verifier});if(j.verified!==true||!j.session)throw Error("LOGIN_FAILED");sessionStorage.setItem("arsenal-line-session",j.session);status.textContent="LINE 會員驗證成功。";location.replace("./v12-4.html");}catch{status.textContent="LINE 登入未完成，請重新登入。";}finally{login.disabled=false;}
 }
 
 if(session()&&!p.has("code")&&!p.has("error")){status.textContent="已登入 LINE，正在查詢會員回報。";await refreshReport();}
