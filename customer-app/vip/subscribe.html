@@ -32,7 +32,6 @@ const report=document.querySelector("#report"),refresh=document.querySelector("#
 const last5=document.querySelector("#last5"),date=document.querySelector("#transfer-date"),memo=document.querySelector("#memo");
 const session=()=>sessionStorage.getItem("arsenal-line-session");
 const errors={AUTH_REQUIRED:"登入已失效，請重新登入。",duplicate:"已收到你的回報，請勿重複提交。",DUPLICATE:"已收到你的回報，請勿重複提交。"};
-const message=(j,fallback)=>typeof j?.detail==="string"&&j.detail==="duplicate"?"已收到你的回報，請勿重複提交。":fallback;
 const api=async(body)=>{const token=session();if(!token)throw Error("AUTH_REQUIRED");const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify(body)});let j={};try{j=await r.json()}catch{}if(r.status===401||r.status===403)throw Error("AUTH_REQUIRED");if(r.status===409)return {status:"duplicate"};if(!r.ok)throw Error(typeof j.detail==="string"?j.detail:j.error||"REQUEST_FAILED");return j;};
 async function refreshReport(){if(!session()){panel.hidden=true;paymentStatus.textContent="請先 LINE 登入，才能查詢轉帳回報狀態。";return}refresh.disabled=true;try{
  // V33 currently deployed API: POST /arsenal-subscription with action=status.
