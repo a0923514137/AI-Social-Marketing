@@ -43,7 +43,7 @@ async function refreshReport(){if(!session()){panel.hidden=true;paymentStatus.te
  else{panel.hidden=false;paymentStatus.textContent="尚無待審核回報，請完成轉帳後填寫資料。";}
 }catch(e){panel.hidden=true;paymentStatus.textContent=e.message==="AUTH_REQUIRED"?"LINE 登入已失效，請重新登入。":"目前無法確認審核狀態，為避免重複回報，請稍後重查。";}finally{refresh.disabled=false;}}
 refresh.onclick=refreshReport;
-report.onclick=async()=>{if(!/^[0-9]{5}$/.test(last5.value)||!/^\\d{4}-\\d{2}-\\d{2}$/.test(date.value)){paymentStatus.textContent="請填寫正確的帳號末五碼與轉帳日期。";return}report.disabled=true;try{
+report.onclick=async()=>{if(!/^[0-9]{5}$/.test(last5.value)||!/^\d{4}-\d{2}-\d{2}$/.test(date.value)){paymentStatus.textContent="請填寫正確的帳號末五碼與轉帳日期。";return}report.disabled=true;try{
  const j=await api({action:"transfer-report",last5:last5.value,transfer_date:date.value,memo:memo.value.trim(),amount:60});
  if(j.status==="duplicate"||j.detail==="duplicate"){panel.hidden=true;paymentStatus.textContent="已收到你的回報，請勿重複提交。";return}
  if(j.result!=="OK"&&j.detail!=="created"&&j.status!=="pending")throw Error("UNEXPECTED_RESPONSE");
