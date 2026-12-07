@@ -1,8 +1,18 @@
 <!doctype html>
 <html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI 軍火庫訂閱</title>
-<style>body{font:17px system-ui,sans-serif;background:#f4f8fc;color:#17334d;margin:0}main{max-width:440px;margin:48px auto;padding:24px;background:white;border-radius:16px}button{background:#087d42;color:white;border:0;padding:14px;border-radius:8px;width:100%;font:inherit}button:disabled{opacity:.5}a{color:#17649a}</style>
-<main><a href="./v12-4.html">返回軍火庫</a><h1>AI 軍火庫 VIP</h1><h2>NT$60／30天</h2><p>使用股市 LINE 官方帳號的既有會員身分登入。</p><button id="login">LINE 登入</button><p id="status" role="status">付款暫停。請先登入 LINE。</p><p>目前尚未開放付款。</p><button id="pay" disabled>付款暫停</button><p><a href="./v12-4.html">返回資源中心</a></p></main>
+<style>body{font:17px system-ui,sans-serif;background:#f4f8fc;color:#17334d;margin:0}main{max-width:440px;margin:48px auto;padding:24px;background:white;border-radius:16px}button{background:#087d42;color:white;border:0;padding:14px;border-radius:8px;width:100%;font:inherit}button:disabled{opacity:.5}button{margin:8px 0}input,textarea{display:block;box-sizing:border-box;width:100%;font:inherit;padding:12px;margin:6px 0 16px;border:1px solid #b7c5d1;border-radius:8px}label{font-weight:600}a{color:#17649a}</style>
+<main><a href="./v12-4.html">返回軍火庫</a><h1>AI 軍火庫 VIP</h1><h2>NT$60／30天</h2><p>使用股市 LINE 官方帳號的既有會員身分登入。</p><button id="login">LINE 登入</button><p id="status" role="status">付款暫停。請先登入 LINE。</p><section id="transfer-panel" hidden>
+<h3>銀行轉帳回報</h3>
+<p>會費 NT$60／30 天。請先依官方 LINE 提供的匯款資訊完成轉帳，再回報末五碼。</p>
+<p>本頁不會自動扣款；須由管理員確認實際入帳後才會開通 VIP。</p>
+<label for="last5">轉帳帳號末五碼</label><input id="last5" inputmode="numeric" autocomplete="off" maxlength="5" pattern="[0-9]{5}" placeholder="例如：12345" required>
+<label for="transfer-date">轉帳日期</label><input id="transfer-date" type="date" required>
+<label for="memo">備註（選填）</label><textarea id="memo" maxlength="200" rows="2" placeholder="方便管理員核對"></textarea>
+<button id="report" type="button">送出轉帳回報</button>
+<button id="refresh" type="button">查詢審核狀態</button>
+</section>
+<p id="payment-status" role="status">請先 LINE 登入，才能查詢轉帳回報狀態。</p><p><a href="./v12-4.html">返回資源中心</a></p></main>
 <script type="module">
 const endpoint="https://eziafqttckcdvjxxvxsv.supabase.co/functions/v1/arsenal-subscription";
 const status=document.querySelector("#status"),login=document.querySelector("#login");
@@ -14,7 +24,31 @@ if(p.has("code")||p.has("error")){
  login.disabled=true;
  const verifier=sessionStorage.getItem("arsenal-pkce"),state=sessionStorage.getItem("arsenal-state");
  sessionStorage.removeItem("arsenal-pkce");sessionStorage.removeItem("arsenal-state");
- try{if(!verifier||!state||state!==p.get("state")||p.has("error"))throw Error("INVALID_CALLBACK");status.textContent="正在驗證 LINE 會員…";const j=await call({action:"callback",code:p.get("code"),state,verifier});if(j.verified!==true||!j.session)throw Error("LOGIN_FAILED");sessionStorage.setItem("arsenal-line-session",j.session);status.textContent="LINE 會員驗證成功，正在返回軍火庫。";location.replace("./v12-4.html");}catch{status.textContent="LINE 登入未完成，請重新登入。";}finally{login.disabled=false;}
+ try{if(!verifier||!state||state!==p.get("state")||p.has("error"))throw Error("INVALID_CALLBACK");status.textContent="正在驗證 LINE 會員…";const j=await call({action:"callback",code:p.get("code"),state,verifier});if(j.verified!==true||!j.session)throw Error("LOGIN_FAILED");sessionStorage.setItem("arsenal-line-session",j.session);status.textContent="LINE 會員驗證成功。";await refreshReport();}catch{status.textContent="LINE 登入未完成，請重新登入。";}finally{login.disabled=false;}
 }
-const pay=document.querySelector("#pay");pay.disabled=true;pay.textContent="付款暫停";
+
+const paymentStatus=document.querySelector("#payment-status");
+const report=document.querySelector("#report"),refresh=document.querySelector("#refresh"),panel=document.querySelector("#transfer-panel");
+const last5=document.querySelector("#last5"),date=document.querySelector("#transfer-date"),memo=document.querySelector("#memo");
+const session=()=>sessionStorage.getItem("arsenal-line-session");
+const errors={AUTH_REQUIRED:"登入已失效，請重新登入。",duplicate:"已收到你的回報，請勿重複提交。",DUPLICATE:"已收到你的回報，請勿重複提交。"};
+const message=(j,fallback)=>typeof j?.detail==="string"&&j.detail==="duplicate"?"已收到你的回報，請勿重複提交。":fallback;
+const api=async(body)=>{const token=session();if(!token)throw Error("AUTH_REQUIRED");const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify(body)});let j={};try{j=await r.json()}catch{}if(r.status===401||r.status===403)throw Error("AUTH_REQUIRED");if(r.status===409)return {status:"duplicate"};if(!r.ok)throw Error(typeof j.detail==="string"?j.detail:j.error||"REQUEST_FAILED");return j;};
+async function refreshReport(){if(!session()){panel.hidden=true;paymentStatus.textContent="請先 LINE 登入，才能查詢轉帳回報狀態。";return}refresh.disabled=true;try{
+ // V33 currently deployed API: POST /arsenal-subscription with action=status.
+ const j=await api({action:"transfer-status"});
+ const state=String(j.status||j.detail||j.state||"").toLowerCase();
+ if(["pending","created","duplicate"].includes(state)){panel.hidden=true;paymentStatus.textContent="已收到轉帳回報，目前等待管理員確認入帳。";}
+ else if(["approved","paid","active","vip"].includes(state)){panel.hidden=true;paymentStatus.textContent="已確認入帳，VIP 權限請至資源中心查看。";}
+ else{panel.hidden=false;paymentStatus.textContent="尚無待審核回報，請完成轉帳後填寫資料。";}
+}catch(e){panel.hidden=true;paymentStatus.textContent=e.message==="AUTH_REQUIRED"?"LINE 登入已失效，請重新登入。":"目前無法確認審核狀態，為避免重複回報，請稍後重查。";}finally{refresh.disabled=false;}}
+refresh.onclick=refreshReport;
+report.onclick=async()=>{if(!/^[0-9]{5}$/.test(last5.value)||!/^\\d{4}-\\d{2}-\\d{2}$/.test(date.value)){paymentStatus.textContent="請填寫正確的帳號末五碼與轉帳日期。";return}report.disabled=true;try{
+ const j=await api({action:"transfer-report",last5:last5.value,transfer_date:date.value,memo:memo.value.trim(),amount:60});
+ if(j.status==="duplicate"||j.detail==="duplicate"){panel.hidden=true;paymentStatus.textContent="已收到你的回報，請勿重複提交。";return}
+ if(j.result!=="OK"&&j.detail!=="created"&&j.status!=="pending")throw Error("UNEXPECTED_RESPONSE");
+ panel.hidden=true;paymentStatus.textContent="轉帳回報成功，等待管理員確認入帳。";
+}catch(e){paymentStatus.textContent=errors[e.message]||"回報未完成，請查詢狀態後再試，避免重複提交。";}finally{report.disabled=false;}};
+if(session()&&!p.has("code")&&!p.has("error"))refreshReport();
+
 </script></html>
