@@ -16,8 +16,8 @@ async function openFinance(event){
     const bytes=await response.arrayBuffer();
     if(bytes.byteLength!==78068)throw new Error("財務工具檔案驗證失敗。");
     const originalHtml=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
-    const returnLink='<nav aria-label="軍火庫導覽" style="position:sticky;top:0;z-index:9999;background:#fff;padding:10px 16px;border-bottom:1px solid #ddd"><a href="https://a0923514137.github.io/AI-Social-Marketing/app/vip/" style="display:inline-block;padding:10px 14px;color:#fff;background:#245c48;border-radius:8px;text-decoration:none;font-weight:600">← 返回 AI 軍火庫</a></nav>';
-    const html=originalHtml.replace(/<body\b[^>]*>/i,tag=>tag+returnLink).replace("免登入・不儲存・本機計算","VIP 專屬・不儲存・本機計算").replace(/主系統訪客模式 GUEST_MODE[^<]*/,"VIP 專屬工具｜不收集 Email、不連接 Google Sheets。輸入只留在本頁記憶體，重新整理即清除。");
+    const returnLink='<nav aria-label="軍火庫導覽" id="arsenal-return" style="position:fixed!important;top:8px!important;left:8px!important;z-index:2147483647!important;display:block!important"><a href="https://a0923514137.github.io/AI-Social-Marketing/app/vip/" style="display:inline-block!important;padding:12px 16px;color:#fff;background:#245c48;border-radius:8px;text-decoration:none;font-weight:600">← 返回 AI 軍火庫</a></nav>';
+    const html=originalHtml.replace(/<body\b[^>]*>/i,tag=>tag+returnLink).replace("免登入・不儲存・本機計算","VIP 專屬・不儲存・本機計算").replace(/主系統訪客模式 GUEST_MODE[^<]*/,"VIP 專屬工具｜不收集 Email、不連接 Google Sheets。輸入只留在本頁記憶體，重新整理即清除。").replace("大叔保命金｜免費公開體驗","大叔保命金｜VIP 專屬工具");
     if(html===originalHtml)throw new Error("財務工具頁面格式錯誤。");
     const page=URL.createObjectURL(new Blob([html],{type:"text/html;charset=utf-8"}));
     location.assign(page);
