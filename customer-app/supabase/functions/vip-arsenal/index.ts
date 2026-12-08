@@ -47,15 +47,24 @@ Deno.serve(async(req)=>{
  const now=new Date().toISOString();
  const {data:s,error:e}=await db.from("arsenal_line_sessions").select("line_user_id").eq("digest",digest).gt("expires_at",now).maybeSingle();
  if(e)return respond({error:"unavailable"},503);
+ const owner=Deno.env.get("F16_TEST_LINE_USER_ID")||"";
+ let isOwner=false;
+ let paidUntil:string|null=null;
  if(!s){
  const {data:o,error:oe}=await db.from("arsenal_owner_sessions").select("line_user_id").eq("digest",digest).gt("expires_at",now).maybeSingle();
  if(oe)return respond({error:"unavailable"},503);
  if(!o)return respond({error:"unauthorized"},401);
- return respond({error:"vip_required",memberLevel:"free",testMember:true},403);
- }
+ isOwner=/^U[0-9a-f]{32}$/i.test(owner)&&o.line_user_id===owner;
+ if(!isOwner)return respond({error:"vip_required",memberLevel:"free"},403);
+ }else{
+ isOwner=/^U[0-9a-f]{32}$/i.test(owner)&&s.line_user_id===owner;
+ if(!isOwner){
  const {data:r,error:re}=await db.rpc("v1216_arsenal_entitlement",{p_sub:s.line_user_id}).maybeSingle();
  if(re)return respond({error:"unavailable"},503);
  if(r?.member_level!=="vip")return respond({error:"vip_required",memberLevel:"free"},403);
+ paidUntil=r.paid_until;
+ }
+ }
  if(u.pathname==="/member/finance"){
  const html=readFinance();
  if(html.byteLength!==78068)return respond({error:"finance_unavailable"},503);
@@ -63,7 +72,7 @@ Deno.serve(async(req)=>{
  }
  const {data:resources,error:rr}=await db.from("vip_resources").select("id,title,content,category").eq("published",true).order("title");
  if(rr)return respond({error:"unavailable"},503);
- return respond({memberLevel:"vip",paidUntil:r.paid_until,resources});
+ return respond({memberLevel:"vip",paidUntil,permanentVip:isOwner,resources});
  }catch{return respond({error:"invalid"},400);}
  }
  const response=await api(new Request(u,req));
