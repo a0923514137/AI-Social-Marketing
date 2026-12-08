@@ -1,6 +1,6 @@
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
-$items=@('worker','webhook','admin','sql','.env.example','install.ps1','README.md','package.ps1')
+$items=@('worker','webhook','admin','sql','.env.example','install.ps1','schedule.ps1','README.md','package.ps1')
 foreach ($i in $items) { if (!(Test-Path $i)) { throw "Missing $i" } }
 $dest=Join-Path (Split-Path $PSScriptRoot -Parent) 'Social-Auto-Reply-Skill-V1.0.zip'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
