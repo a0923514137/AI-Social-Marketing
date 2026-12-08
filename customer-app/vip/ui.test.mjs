@@ -3,17 +3,17 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import fs from 'node:fs';
 const html=fs.readFileSync(new URL('./index.html',import.meta.url),'utf8');
-function setup({token=null,status=200,paidUntil='2099-01-01T00:00:00Z',search='',state=null,verifier=null}={}){
+function setup({token=null,status=200,paidUntil='2099-01-01T00:00:00Z',search='',state=null,verifier=null,financeStatus=200}={}){
  const nodes=new Map(), storage=new Map(), requests=[];
  if(token)storage.set('arsenal-line-session',token);
  if(state)storage.set('arsenal-state',state);
  if(verifier)storage.set('arsenal-pkce',verifier);
- function el(){return {children:[],value:'',_text:'',get textContent(){return this._text},set textContent(v){this._text=v;this.children=[]},append(...x){this.children.push(...x)},replaceChildren(){this.children=[];this._text=''},querySelectorAll(s){assert.equal(s,'button');return this.buttons??=[el(),el()]},showModal(){this.open=true},close(){this.open=false}}}
+ function el(){return {replaceWith(node){this.replacement=node},children:[],value:'',_text:'',get textContent(){return this._text},set textContent(v){this._text=v;this.children=[]},append(...x){this.children.push(...x)},replaceChildren(){this.children=[];this._text=''},querySelectorAll(s){assert.equal(s,'button');return this.buttons??=[el(),el()]},showModal(){this.open=true},close(){this.open=false}}}
  const get=id=>{if(!nodes.has(id))nodes.set(id,el());return nodes.get(id)};
- const ctx=vm.createContext({document:{getElementById:get,createElement:el},URL,URLSearchParams,location:{search,pathname:'/app/vip/'},history:{replaceState(){}},sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},fetch:async(url,opt)=>{requests.push({url,opt});if(url.endsWith('/arsenal-subscription'))return {ok:true,json:async()=>({verified:true,session:'callback-token'})};assert.ok(url.endsWith('/member/resources'));assert.equal(opt.headers.Authorization,'Bearer '+storage.get('arsenal-line-session'));return {ok:status===200,status,json:async()=>({memberLevel:status===403?'free':'vip',paidUntil,resources:[{title:'VIP 教學',content:'private content'}]})}}});
+ const opened=[]; const ctx=vm.createContext({document:{getElementById:get,createElement:el},Blob,URL:class extends URL {static createObjectURL(blob){return URL.createObjectURL(blob)}},URLSearchParams,location:{assign:url=>opened.push(url),search,pathname:'/app/vip/'},history:{replaceState(){}},sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},fetch:async(url,opt)=>{requests.push({url,opt});if(url.endsWith('/arsenal-subscription'))return {ok:true,json:async()=>({verified:true,session:'callback-token'})};if(url.endsWith('/member/finance'))return new Response(financeStatus===200?new Uint8Array(78068):null,{status:financeStatus,headers:{'Content-Type':'application/octet-stream'}});assert.ok(url.endsWith('/member/resources'));assert.equal(opt.headers.Authorization,'Bearer '+storage.get('arsenal-line-session'));return {ok:status===200,status,json:async()=>({memberLevel:status===403?'free':'vip',paidUntil,resources:[{title:'VIP 教學',content:'private content'}]})}}});
  const run=s=>vm.runInContext(s,ctx);
  const ready=run(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
- return {get,run,ready,storage,requests};
+ return {get,run,ready,storage,requests,opened};
 }
 test('catalog categories, search and download placeholder',async()=>{const {get,run,ready}=setup();await ready;assert.equal(get('cards').children.length,6);run("select('LINE 系統')");assert.equal(get('cards').children.length,2);get('search').value='不存在';get('search').oninput();assert.equal(get('cards').children.length,0);run("select('下載專區')");get('search').value='';get('search').oninput();assert.equal(get('cards').children.length,6);get('cards').children[0].buttons[1].onclick();assert.equal(get('dt').textContent,'下載尚未開放');});
 test('guest cannot see VIP resources',async()=>{const {run,ready,requests,get}=setup();await ready;run('vip()');assert.equal(requests.length,0);assert.equal(run('member.kind'),'guest');assert.equal(get('db').children.some(x=>x.textContent==='private content'),false);});
@@ -22,3 +22,27 @@ for(const [status,kind] of [[401,'guest'],[403,'restricted'],[500,'unknown']])te
 test('expired response fails closed',async()=>{const {run,ready}=setup({token:'valid',paidUntil:'2000-01-01T00:00:00Z'});await ready;assert.equal(run('member.kind'),'unknown');assert.equal(run('member.resources.length'),0);});
 test('OAuth callback validates state and retrieves resources',async()=>{const {run,ready,storage,requests}=setup({search:'?code=test&state=expected',state:'expected',verifier:'verifier'});await ready;assert.equal(run('member.kind'),'vip');assert.equal(storage.get('arsenal-line-session'),'callback-token');assert.equal(storage.has('arsenal-state'),false);assert.equal(requests.length,2);});
 test('OAuth callback rejects mismatched state',async()=>{const {ready,requests,storage,get}=setup({search:'?code=test&state=wrong',state:'expected',verifier:'verifier'});await ready;assert.equal(requests.length,0);assert.equal(storage.has('arsenal-line-session'),false);assert.match(get('db').textContent,/驗證失敗/);});
+
+test('finance card forwards the existing LINE session and opens validated bytes',async()=>{
+ const {get,ready,requests,opened}=setup({token:'existing-line-session'});
+ await ready;
+ const link=get('cards').children.flatMap(card=>[card.buttons[1].replacement]).find(Boolean);
+ assert.ok(link.href.endsWith('/member/finance'));
+ await link.onclick({preventDefault(){}});
+ const request=requests.at(-1);
+ assert.equal(request.url,link.href);
+ assert.equal(request.opt.method,'POST');
+ assert.equal(request.opt.headers.Authorization,'Bearer existing-line-session');
+ assert.equal(opened.length,1);
+ assert.equal((await (await fetch(opened[0])).arrayBuffer()).byteLength,78068);
+ URL.revokeObjectURL(opened[0]);
+});
+
+test('finance card displays VIP denial without opening a document',async()=>{
+ const {get,ready,opened}=setup({token:'existing-line-session',financeStatus:403});
+ await ready;
+ const link=get('cards').children.flatMap(card=>[card.buttons[1].replacement]).find(Boolean);
+ await link.onclick({preventDefault(){}});
+ assert.equal(opened.length,0);
+ assert.match(get('db').textContent,/VIP/);
+});
