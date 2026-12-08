@@ -1,0 +1,44 @@
+name: Social skill isolated validation
+on:
+  push:
+    branches: ['skill/social-auto-reply-v1']
+    paths: ['.github/workflows/social-skill-validation.yml','skills/social-auto-reply-v1/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: localtest
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: skills/social-auto-reply-v1
+    env:
+      PGPASSWORD: localtest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: |
+          deno check worker/social-worker/index.ts
+          deno check webhook/social-webhook/index.ts
+          deno check admin/social-admin/index.ts
+      - run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -c 'CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;'
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f sql/001-schema-candidate.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f sql/002-bootstrap.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -c "DO \$\$ BEGIN IF (SELECT count(*) FROM public.r54_reply_controls WHERE NOT send_enabled) <> 3 OR EXISTS (SELECT 1 FROM public.social_reply_switch WHERE enabled) OR EXISTS (SELECT 1 FROM public.social_notification_switch WHERE enabled) THEN RAISE EXCEPTION 'unsafe bootstrap'; END IF; END \$\$;"
+      - shell: pwsh
+        run: ./package.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Social-Auto-Reply-Skill-V1.0-candidate
+          path: skills/Social-Auto-Reply-Skill-V1.0.zip
+          if-no-files-found: error
