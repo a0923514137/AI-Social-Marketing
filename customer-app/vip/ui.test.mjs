@@ -50,3 +50,4 @@ test('finance card displays VIP denial without opening a document',async()=>{
  assert.equal(opened.length,0);
  assert.match(get('db').textContent,/VIP/);
 });
+test('product introductions stay isolated on repeated switching',async()=>{const {get,ready}=setup();await ready;const cards=get('cards').children;const intro=i=>{get('detail').close();cards[i].buttons[0].onclick();return [get('db').textContent,...get('db').children.map(x=>x.textContent)].join(' ')};const first=intro(0);assert.match(first,/README\.md/);assert.equal(intro(0),first);const stock=intro(1);assert.match(stock,/成交倍增股/);assert.doesNotMatch(stock,/README\.md|下載技能 ZIP 安裝包/);for(let i=2;i<cards.length;i++)assert.doesNotMatch(intro(i),/README\.md|下載技能 ZIP 安裝包/);assert.equal(intro(0),first);});
