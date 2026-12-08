@@ -1,6 +1,7 @@
 import {createClient} from "npm:@supabase/supabase-js@2.49.4";
 import {createVipApi} from "./api.mjs";
 import {createStore} from "./store.mjs";
+import {readFinance} from "./finance-payload.mjs";
 const url=Deno.env.get("SUPABASE_URL")!;
 const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const anon=Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -56,8 +57,8 @@ Deno.serve(async(req)=>{
  if(re)return respond({error:"unavailable"},503);
  if(r?.member_level!=="vip")return respond({error:"vip_required",memberLevel:"free"},403);
  if(u.pathname==="/member/finance"){
- const html=await Deno.readFile(new URL("./finance.html",import.meta.url)).catch(()=>null);
- if(!html||html.byteLength!==78068)return respond({error:"finance_unavailable"},503);
+ const html=readFinance();
+ if(html.byteLength!==78068)return respond({error:"finance_unavailable"},503);
  return new Response(html,{headers:{...cors,"Cache-Control":"private, no-store","Content-Type":"application/octet-stream","X-Content-Type-Options":"nosniff","Vary":"Origin, Authorization"}});
  }
  const {data:resources,error:rr}=await db.from("vip_resources").select("id,title,content,category").eq("published",true).order("title");

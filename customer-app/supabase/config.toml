@@ -1,3 +1,2 @@
 [functions.vip-arsenal]
 verify_jwt = false
-static_files = ["./functions/vip-arsenal/finance.html"]
