@@ -43,6 +43,42 @@ jobs:
             if ($errors.Count) { throw "Invalid PowerShell: $file" }
           }
           ./package.ps1
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.122.0
+      - name: Install packaged skill into isolated Supabase
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $dir=Join-Path $env:RUNNER_TEMP 'skill-unpacked'
+          Expand-Archive ../Social-Auto-Reply-Skill-V1.0.zip $dir
+          & "$dir/install.ps1" -LocalTest
+          $work=Get-ChildItem ([IO.Path]::GetTempPath()) -Directory -Filter 'social-skill-*' | Select-Object -First 1
+          if (!$work) { throw 'Local installation directory missing' }
+          Add-Content $env:GITHUB_ENV "SKILL_LOCAL_DIR=$($work.FullName)"
+      - name: Check local endpoints without external credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$SKILL_LOCAL_DIR"
+          supabase status
+          base=http://127.0.0.1:54321/functions/v1
+          for fn in social-worker social-admin social-webhook; do
+            code=$(curl --retry 5 --retry-connrefused --max-time 30 -sS -o /tmp/skill-response -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "$base/$fn")
+            case "$fn:$code" in
+              social-worker:401|social-admin:503|social-webhook:503|social-webhook:401|social-webhook:403) ;;
+              *) echo "Unexpected endpoint status: $fn $code"; exit 1 ;;
+            esac
+            echo "$fn SAFE_REJECTION_PASS"
+          done
+      - name: Stop isolated stack
+        if: always()
+        shell: bash
+        run: |
+          if [ -n "${SKILL_LOCAL_DIR:-}" ]; then
+            cd "$SKILL_LOCAL_DIR"
+            supabase stop --no-backup
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: Social-Auto-Reply-Skill-V1.0-candidate
