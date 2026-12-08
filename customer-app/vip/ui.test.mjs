@@ -10,7 +10,7 @@ function setup({token=null,status=200,paidUntil='2099-01-01T00:00:00Z',search=''
  if(verifier)storage.set('arsenal-pkce',verifier);
  function el(){return {replaceWith(node){this.replacement=node},children:[],value:'',_text:'',get textContent(){return this._text},set textContent(v){this._text=v;this.children=[]},append(...x){this.children.push(...x)},replaceChildren(){this.children=[];this._text=''},querySelectorAll(s){assert.equal(s,'button');return this.buttons??=[el(),el()]},showModal(){this.open=true},close(){this.open=false}}}
  const get=id=>{if(!nodes.has(id))nodes.set(id,el());return nodes.get(id)};
- const opened=[]; const ctx=vm.createContext({document:{getElementById:get,createElement:el},Blob,URL:class extends URL {static createObjectURL(blob){return URL.createObjectURL(blob)}},URLSearchParams,location:{assign:url=>opened.push(url),search,pathname:'/app/vip/'},history:{replaceState(){}},sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},fetch:async(url,opt)=>{requests.push({url,opt});if(url.endsWith('/arsenal-subscription'))return {ok:true,json:async()=>({verified:true,session:'callback-token'})};if(url.endsWith('/member/finance'))return new Response(financeStatus===200?new Uint8Array(78068):null,{status:financeStatus,headers:{'Content-Type':'application/octet-stream'}});assert.ok(url.endsWith('/member/resources'));assert.equal(opt.headers.Authorization,'Bearer '+storage.get('arsenal-line-session'));return {ok:status===200,status,json:async()=>({memberLevel:status===403?'free':'vip',paidUntil,resources:[{title:'VIP 教學',content:'private content'}]})}}});
+ const financeHtml='<html><body><main>財務工具</main></body></html>'; const financeBytes=new TextEncoder().encode(financeHtml); const fixture=new Uint8Array(78068).fill(32); fixture.set(financeBytes); const opened=[]; const ctx=vm.createContext({TextDecoder,document:{getElementById:get,createElement:el},Blob,URL:class extends URL {static createObjectURL(blob){return URL.createObjectURL(blob)}},URLSearchParams,location:{assign:url=>opened.push(url),search,pathname:'/app/vip/'},history:{replaceState(){}},sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},fetch:async(url,opt)=>{requests.push({url,opt});if(url.endsWith('/arsenal-subscription'))return {ok:true,json:async()=>({verified:true,session:'callback-token'})};if(url.endsWith('/member/finance'))return new Response(financeStatus===200?fixture:null,{status:financeStatus,headers:{'Content-Type':'application/octet-stream'}});assert.ok(url.endsWith('/member/resources'));assert.equal(opt.headers.Authorization,'Bearer '+storage.get('arsenal-line-session'));return {ok:status===200,status,json:async()=>({memberLevel:status===403?'free':'vip',paidUntil,resources:[{title:'VIP 教學',content:'private content'}]})}}});
  const run=s=>vm.runInContext(s,ctx);
  const ready=run(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
  return {get,run,ready,storage,requests,opened};
@@ -26,22 +26,26 @@ test('OAuth callback rejects mismatched state',async()=>{const {ready,requests,s
 test('finance card forwards the existing LINE session and opens validated bytes',async()=>{
  const {get,ready,requests,opened}=setup({token:'existing-line-session'});
  await ready;
- const link=get('cards').children.flatMap(card=>[card.buttons[1].replacement]).find(Boolean);
- assert.ok(link.href.endsWith('/member/finance'));
+ const link=get('cards').children.map(card=>card.buttons[1]).find(button=>button.textContent==='立即使用'&&button.onclick?.name==='openFinance');
+ assert.ok(link);
  await link.onclick({preventDefault(){}});
  const request=requests.at(-1);
- assert.equal(request.url,link.href);
+ assert.ok(request.url.endsWith('/member/finance'));
  assert.equal(request.opt.method,'POST');
  assert.equal(request.opt.headers.Authorization,'Bearer existing-line-session');
  assert.equal(opened.length,1);
- assert.equal((await (await fetch(opened[0])).arrayBuffer()).byteLength,78068);
+ const rendered=await (await fetch(opened[0])).text();
+ assert.ok(rendered.includes('https://a0923514137.github.io/AI-Social-Marketing/app/vip/'));
+ assert.ok(rendered.includes('返回 AI 軍火庫'));
+ assert.ok(rendered.includes('<main>財務工具</main>'));
+ assert.equal(new TextEncoder().encode(rendered.replace(/<nav aria-label="軍火庫導覽"[\s\S]*?<\/nav>/,'')).byteLength,78068);
  URL.revokeObjectURL(opened[0]);
 });
 
 test('finance card displays VIP denial without opening a document',async()=>{
  const {get,ready,opened}=setup({token:'existing-line-session',financeStatus:403});
  await ready;
- const link=get('cards').children.flatMap(card=>[card.buttons[1].replacement]).find(Boolean);
+ const link=get('cards').children.map(card=>card.buttons[1]).find(button=>button.textContent==='立即使用'&&button.onclick?.name==='openFinance');
  await link.onclick({preventDefault(){}});
  assert.equal(opened.length,0);
  assert.match(get('db').textContent,/VIP/);
