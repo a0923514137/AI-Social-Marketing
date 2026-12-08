@@ -15,7 +15,11 @@ async function openFinance(event){
       throw new Error("財務工具目前無法開啟。");
     const bytes=await response.arrayBuffer();
     if(bytes.byteLength!==78068)throw new Error("財務工具檔案驗證失敗。");
-    const page=URL.createObjectURL(new Blob([bytes],{type:"text/html;charset=utf-8"}));
+    const originalHtml=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+    const returnLink='<nav aria-label="軍火庫導覽" style="position:sticky;top:0;z-index:9999;background:#fff;padding:10px 16px;border-bottom:1px solid #ddd"><a href="https://a0923514137.github.io/AI-Social-Marketing/app/vip/" style="display:inline-block;padding:10px 14px;color:#fff;background:#245c48;border-radius:8px;text-decoration:none;font-weight:600">← 返回 AI 軍火庫</a></nav>';
+    const html=originalHtml.replace(/<body\b[^>]*>/i,tag=>tag+returnLink);
+    if(html===originalHtml)throw new Error("財務工具頁面格式錯誤。");
+    const page=URL.createObjectURL(new Blob([html],{type:"text/html;charset=utf-8"}));
     location.assign(page);
   }catch{show("大叔保命金","財務工具目前無法開啟，請稍後再試。");}
 }
