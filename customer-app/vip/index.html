@@ -87,7 +87,7 @@ if(d[4]==="robot"){
 }
 if(d[4]==="video"){
   const [intro,download]=a.querySelectorAll("button");
-  intro.onclick=()=>show(d[0]+" V1.0 Beta 測試版","包含於 NT$60 VIP 會員方案。支援本機口播快剪、動態重點字幕與人聲處理。解壓縮後請閱讀套件內的操作說明。");
+  intro.onclick=()=>{show("AI 自動剪輯 V1.0 Beta 測試版","支援口播快剪、動態重點字幕及人聲處理。");const box=$('db');const h=document.createElement('h3');h.textContent="使用方式";box.append(h);const ol=document.createElement('ol');for(const line of ["下載 AI 自動剪輯技能 ZIP。","將 ZIP 上傳至 ChatGPT、Claude 或 Codex。","輸入指令：「請讀取這個技能包，依照 README 引導我完成安裝及設定。」","完成本機環境安裝。","提供影片，依照 AI 指引執行自動剪輯。"]){const li=document.createElement('li');li.textContent=line;ol.append(li);}box.append(ol);for(const line of ["本技能需搭配本機執行環境，建議使用具備本機程式執行能力的 AI 工具。一般網頁版 AI 可協助安裝，但不一定能直接操作電腦。","已包含於每月 NT$60 VIP 會員方案，無須額外付費。"]){const p=document.createElement('p');p.textContent=line;box.append(p);}};
   download.textContent="VIP 下載剪輯 ZIP";
   download.onclick=event=>downloadVipZip(event,videoEditEndpoint,d[0],"AI-Video-Editing-V30.zip");
 }
