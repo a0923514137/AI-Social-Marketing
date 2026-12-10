@@ -67,6 +67,10 @@ function mountTemplates(client, { saveRule, onSaved, status }) {
 
   root.append(el("h2", "② 快速模板設定"));
   root.append(el("p", "選一個模板，填關鍵字和連結，確認預覽後就會自動建立規則，不用自己想文案。", "tpl-hint"));
+  root.append(el("p",
+    "規則可以先建好：①社群帳號授權完成後就會自動生效，不用重設。"
+    + "每個會員只會看到自己連結的帳號與規則，不會看到別人的。",
+    "tpl-hint"));
 
   const cards = el("div", null, "tpl-cards");
   const form = el("form", null, "tpl-form");
@@ -402,6 +406,33 @@ function mountMuseOnboarding() {
   form.append(tplLabel, kwLabel, fieldsBox, patrolLabel, cmdLabel, copyCmdBtn);
   step2.append(form);
 
+  // 步驟 2 完成後銜接到①社群帳號授權：兩邊授權各自獨立，誠實說明。
+  const step2Done = el("div", null, "ob-step2-done");
+  step2Done.append(el("p",
+    "在 Muse 串好之後，接著到下方「① 社群帳號授權」連結你自己的平台，"
+    + "就能用②快速模板設定你自己的關鍵字。先講清楚兩邊的差別："
+    + "Muse 串接是先行半自動版，留言由 Muse 草擬、你確認後才送出；"
+    + "①社群帳號授權是正式系統的全自動，Meta 審核通過前一般會員授權可能被擋，"
+    + "被擋時先用 Muse 先行版，關鍵字規則照樣先在②模板設定建好，"
+    + "審核通過後完成授權即可啟用、不用重設。"
+    + "Muse 那邊的授權不會轉移到正式系統，正式系統要另外授權一次。",
+    "tpl-hint"));
+  const toConnectBtn = el("button", "前往①社群帳號授權，連結自己的平台 →", "tpl-submit ob-go");
+  toConnectBtn.type = "button";
+  const toConnectHint = el("p", null, "tpl-status");
+  toConnectHint.setAttribute("role", "status");
+  toConnectBtn.onclick = () => {
+    const connect = document.getElementById("connect");
+    if (connect && !connect.hidden) {
+      connect.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      toConnectHint.textContent = "請先在上方用 LINE 或 Google 登入軍火庫，登入後①社群帳號授權就會出現。";
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+  step2Done.append(toConnectBtn, toConnectHint);
+  step2.append(step2Done);
+
   function currentTpl() {
     return TEMPLATES.find(t => t.id === tplSel.value) || TEMPLATES[0];
   }
@@ -509,6 +540,24 @@ function mountMuseOnboarding() {
   renderChecks();
 
   root.append(step1, step2, step3);
+
+  // ①授權區回連先行步驟 + 誠實說明（只加一次）。
+  const connect = document.getElementById("connect");
+  if (connect && !connect.querySelector(".ob-backlink")) {
+    const backBox = el("div", null, "ob-backlink");
+    backBox.append(el("p",
+      "這裡是正式系統的全自動授權：連結你自己的 FB／IG／Threads 後，"
+      + "②快速模板建好的關鍵字規則就會自動生效，每個會員只會看到自己的帳號與規則。"
+      + "Meta 審核通過前一般會員授權可能被擋，被擋時先用上方 Muse 先行版（草擬回覆、你確認送出），"
+      + "規則先建好，審核通過後回來授權即可啟用、不用重設。"
+      + "Muse 的授權不會轉移到這裡，這裡要另外授權一次。",
+      "tpl-hint"));
+    const backBtn = el("button", "還沒串 Muse？先完成先行步驟 ↑", "ob-copy");
+    backBtn.type = "button";
+    backBtn.onclick = () => root.scrollIntoView({ behavior: "smooth", block: "start" });
+    backBox.append(backBtn);
+    connect.append(backBox);
+  }
 }
 mountMuseOnboarding();
 
