@@ -215,7 +215,7 @@ function mountTemplates(client, { saveRule, onSaved, status }) {
         });
       const body = await r.json();
       if (seq !== postRequest || account !== accountSel.value) return;
-      if (!r.ok || !Array.isArray(body.posts)) throw Error("read");
+      if (!r.ok || !Array.isArray(body.posts)) throw Error(body.error || ("http_" + r.status));
       postSel.replaceChildren(
         new Option("請選擇貼文", ""),
         ...body.posts.map(p => new Option(
@@ -224,9 +224,9 @@ function mountTemplates(client, { saveRule, onSaved, status }) {
       postSel.disabled = !body.posts.length;
       postStatus.textContent = "已取得 " + body.posts.length + " 則貼文" +
         (body.has_more ? "（僅顯示最新一頁）" : "");
-    } catch {
+    } catch (e) {
       if (seq === postRequest)
-        postStatus.textContent = "讀取失敗，請確認社群授權及服務設定。";
+        postStatus.textContent = "讀取貼文失敗（" + (e.message || "unknown") + "）。請先到①重新連結這個社群帳號再試；若仍失敗，把這行錯誤訊息截圖給管理員。";
     }
     refreshPreview();
   };
@@ -255,7 +255,7 @@ function mountTemplates(client, { saveRule, onSaved, status }) {
   return function update(nextAccounts) {
     accounts = nextAccounts || [];
     accountSel.replaceChildren(...accounts.map(a =>
-      new Option(a.platform + " / " + a.account_id, JSON.stringify(a))));
+      new Option(({facebook:"Facebook 粉絲專頁",instagram:"Instagram",threads:"Threads"}[a.platform]||a.platform)+"（已連結）", JSON.stringify(a))));
     loadBtn.disabled = !accounts.length;
     resetPosts();
   };
@@ -516,7 +516,7 @@ const $=id=>document.getElementById(id), status=t=>{$("detail").textContent=t;};
 const client=createClient("https://kxwqhuaiplclueehyxdz.supabase.co","sb_publishable_iBPK7inIpaSIw71cPB14Ug_AwCxzz8X",{auth:{flowType:"pkce",detectSessionInUrl:true}});
 const updateTemplates=mountTemplates(client,{saveRule,status,onSaved:async()=>renderRules(await listRules(client))});
 const tg=document.createElement("button");tg.type="button";tg.textContent="綁定 Telegram 管理機器人";tg.hidden=true;$("connect").after(tg);
-async function refresh(){tg.hidden=true;if(!client)return status("尚未設定登入服務");$("admin").hidden=true;$("admin").replaceChildren();const row=await loadMembership(client);if(row)await mountAdmin(client,$("admin"));$("member").textContent=({trial:"免費體驗中",paid:"月租有效",expired:"會員已到期",blocked:"尚未登入或已停用"})[membership(row)]; const expiry=membership(row)==="paid"?row?.paid_until:row?.trial_ends_at; $("days").textContent=["trial","paid"].includes(membership(row))?"剩餘 "+Math.max(0,Math.ceil((Date.parse(expiry)-Date.now())/86400000))+" 天":""; $("patrol").hidden=true;$("patrol").replaceChildren();$("rules").hidden=true;$("templates").hidden=true;updateTemplates([]);$("connect").hidden=true;if(!row||!["trial","paid"].includes(membership(row)))return;$("rules").hidden=false;$("templates").hidden=false;$("connect").hidden=false;tg.hidden=false;const accounts=await listAccounts(client);await resumeSocial(accounts);if(!accounts.length)status("尚未連結社群帳號，請先授權。");$("account").replaceChildren(...accounts.map(a=>new Option(a.platform+" / "+a.account_id,JSON.stringify(a))));updateTemplates(accounts);resetPosts();$("loadPosts").disabled=!accounts.length;renderRules(await listRules(client));}
+async function refresh(){tg.hidden=true;if(!client)return status("尚未設定登入服務");$("admin").hidden=true;$("admin").replaceChildren();const row=await loadMembership(client);if(row)await mountAdmin(client,$("admin"));$("member").textContent=({trial:"免費體驗中",paid:"月租有效",expired:"會員已到期",blocked:"尚未登入或已停用"})[membership(row)]; const expiry=membership(row)==="paid"?row?.paid_until:row?.trial_ends_at; $("days").textContent=["trial","paid"].includes(membership(row))?"剩餘 "+Math.max(0,Math.ceil((Date.parse(expiry)-Date.now())/86400000))+" 天":""; $("patrol").hidden=true;$("patrol").replaceChildren();$("rules").hidden=true;$("templates").hidden=true;updateTemplates([]);$("connect").hidden=true;if(!row||!["trial","paid"].includes(membership(row)))return;$("rules").hidden=false;$("templates").hidden=false;$("connect").hidden=false;tg.hidden=false;const accounts=await listAccounts(client);await resumeSocial(accounts);if(!accounts.length)status("尚未連結社群帳號，請先授權。");$("account").replaceChildren(...accounts.map(a=>new Option(({facebook:"Facebook 粉絲專頁",instagram:"Instagram",threads:"Threads"}[a.platform]||a.platform)+"（已連結）",JSON.stringify(a))));updateTemplates(accounts);resetPosts();$("loadPosts").disabled=!accounts.length;renderRules(await listRules(client));}
 let postRequest=0;
 function resetPosts(){postRequest++;$("post").replaceChildren(new Option("請先讀取貼文",""));$("post").disabled=true;$("save").disabled=true;$("postStatus").textContent="";}
 const run=fn=>async()=>{try{await fn();}catch{status("操作未完成，請確認登入、會員資格及服務設定。");}};
@@ -546,7 +546,7 @@ async function resumeSocial(accounts){
 
 $("account").onchange=resetPosts;
 $("post").onchange=()=>{$("save").disabled=!$("post").value;};
-$("loadPosts").onclick=async()=>{resetPosts();const seq=postRequest;const account=$("account").value;if(!account)return; $("postStatus").textContent="讀取中…";try{const {data,error}=await client.auth.getSession();if(error||!data.session)throw Error("login");const a=JSON.parse(account);const r=await fetch("https://kxwqhuaiplclueehyxdz.supabase.co/functions/v1/social-posts",{method:"POST",headers:{Authorization:"Bearer "+data.session.access_token,"Content-Type":"application/json"},body:JSON.stringify({platform:a.platform,account_id:a.account_id})});const body=await r.json();if(seq!==postRequest||account!==$("account").value)return;if(!r.ok||!Array.isArray(body.posts))throw Error("read");$("post").replaceChildren(new Option("請選擇貼文",""),...body.posts.map(p=>new Option((p.time||"").slice(0,10)+" "+(p.text||"無文字貼文")+" / "+p.id,p.id)));$("post").disabled=!body.posts.length;$("postStatus").textContent="已取得 "+body.posts.length+" 則貼文"+(body.has_more?"（僅顯示最新一頁）":"");}catch{if(seq===postRequest)$("postStatus").textContent="讀取失敗，請確認社群授權及服務設定。";}};
+$("loadPosts").onclick=async()=>{resetPosts();const seq=postRequest;const account=$("account").value;if(!account)return; $("postStatus").textContent="讀取中…";try{const {data,error}=await client.auth.getSession();if(error||!data.session)throw Error("login");const a=JSON.parse(account);const r=await fetch("https://kxwqhuaiplclueehyxdz.supabase.co/functions/v1/social-posts",{method:"POST",headers:{Authorization:"Bearer "+data.session.access_token,"Content-Type":"application/json"},body:JSON.stringify({platform:a.platform,account_id:a.account_id})});const body=await r.json();if(seq!==postRequest||account!==$("account").value)return;if(!r.ok||!Array.isArray(body.posts))throw Error(body.error||("http_"+r.status));$("post").replaceChildren(new Option("請選擇貼文",""),...body.posts.map(p=>new Option((p.time||"").slice(0,10)+" "+(p.text||"無文字貼文")+" / "+p.id,p.id)));$("post").disabled=!body.posts.length;$("postStatus").textContent="已取得 "+body.posts.length+" 則貼文"+(body.has_more?"（僅顯示最新一頁）":"");}catch(e){if(seq===postRequest)$("postStatus").textContent="讀取貼文失敗（"+(e.message||"unknown")+"）。請先到①重新連結這個社群帳號再試；若仍失敗，把這行錯誤訊息截圖給管理員。";}};
 $("google").disabled=true;void run(refresh)();if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});
 
 tg.onclick=run(async()=>{const {data,error}=await client.auth.getSession();if(error||!data.session)throw Error("login");const r=await fetch("https://kxwqhuaiplclueehyxdz.supabase.co/functions/v1/telegram-member?action=link",{method:"POST",headers:{Authorization:"Bearer "+data.session.access_token}});const b=await r.json();if(!r.ok||!b.url)throw Error("binding");const u=new URL(b.url);if(u.protocol!=="https:"||u.hostname!=="t.me"||!/^\/[A-Za-z0-9_]{5,32}$/.test(u.pathname)||! /^[a-f0-9]{48}$/.test(u.searchParams.get("start")||""))throw Error("redirect");location.assign(u.href);});
