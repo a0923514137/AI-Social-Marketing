@@ -300,19 +300,64 @@ function mountMuseOnboarding() {
     + "串好之後回到這裡，用下方快速模板完成你的關鍵字回覆設定；審核通過搬到全自動時，規則不用重設。",
     "tpl-hint"));
 
-  // --- 步驟 1：下載 Muse + 推薦碼 ---
+  // --- 步驟 1：下載 Muse + 推薦碼，或已註冊直接跳步驟 2 ---
+  // 選擇存 localStorage；已註冊超過 48 小時不能兌換推薦碼，但不影響使用，
+  // 勾選清單也要跟著調整，不能讓已註冊用戶卡在下載/填碼的勾選。
+  let path = "new";
+  try {
+    if (localStorage.getItem("muse-onboarding-path") === "existing") path = "existing";
+  } catch { /* 隱私模式忽略 */ }
+
   const step1 = el("div", null, "ob-step");
-  step1.append(el("h3", "步驟 1　下載 Muse，填推薦碼"));
-  step1.append(el("p",
-    "到手機應用商店下載 Muse 並註冊。加入後 48 小時內，到 Muse 的「設定」兌換下方邀請碼，"
-    + "你和邀請人雙方各得 10 億枚 Muse 代幣（實際獎勵以 App 內顯示為準）。"));
-  const codeRow = el("div", null, "ob-code-row");
-  const codeBox = el("strong", MUSE_REFERRAL_CODE, "ob-code");
-  const copyCodeBtn = el("button", "複製推薦碼", "ob-copy");
-  copyCodeBtn.type = "button";
-  copyCodeBtn.onclick = () => copyText(MUSE_REFERRAL_CODE, copyCodeBtn);
-  codeRow.append(codeBox, copyCodeBtn);
-  step1.append(codeRow);
+  step1.append(el("h3", "步驟 1　先確認你有 Muse"));
+  const pathRow = el("div", null, "ob-path-row");
+  const newBtn = el("button", "我還沒下載 Muse", "ob-path");
+  const existingBtn = el("button", "我已經有 Muse", "ob-path");
+  newBtn.type = existingBtn.type = "button";
+  pathRow.append(newBtn, existingBtn);
+  const step1Body = el("div");
+  step1.append(pathRow, step1Body);
+
+  function codeRowEl() {
+    const codeRow = el("div", null, "ob-code-row");
+    const copyCodeBtn = el("button", "複製推薦碼", "ob-copy");
+    copyCodeBtn.type = "button";
+    copyCodeBtn.onclick = () => copyText(MUSE_REFERRAL_CODE, copyCodeBtn);
+    codeRow.append(el("strong", MUSE_REFERRAL_CODE, "ob-code"), copyCodeBtn);
+    return codeRow;
+  }
+  function renderStep1() {
+    newBtn.classList.toggle("ob-path-selected", path === "new");
+    existingBtn.classList.toggle("ob-path-selected", path === "existing");
+    newBtn.setAttribute("aria-pressed", String(path === "new"));
+    existingBtn.setAttribute("aria-pressed", String(path === "existing"));
+    step1Body.replaceChildren();
+    if (path === "new") {
+      step1Body.append(el("p",
+        "到手機應用商店下載 Muse 並註冊。加入後 48 小時內，到 Muse 的「設定」兌換下方邀請碼，"
+        + "你和邀請人雙方各得 10 億枚 Muse 代幣（實際獎勵以 App 內顯示為準）。"));
+      step1Body.append(codeRowEl());
+    } else {
+      step1Body.append(el("p",
+        "太好了，下載這步直接跳過。如果你是註冊 48 小時內的新用戶，還可以到 Muse 的「設定」"
+        + "兌換下方邀請碼，雙方各得 10 億枚 Muse 代幣（以 App 內顯示為準）；"
+        + "註冊超過 48 小時就不能兌換了，但完全不影響使用，少了代幣而已。"));
+      step1Body.append(codeRowEl());
+      const skipBtn = el("button", "直接到步驟 2：串接社群 ↓", "ob-copy ob-skip");
+      skipBtn.type = "button";
+      skipBtn.onclick = () =>
+        step2.scrollIntoView({ behavior: "smooth", block: "start" });
+      step1Body.append(skipBtn);
+    }
+  }
+  function setPath(next) {
+    path = next;
+    try { localStorage.setItem("muse-onboarding-path", path); } catch { /* 隱私模式忽略 */ }
+    renderStep1();
+    renderChecks();
+  }
+  newBtn.onclick = () => setPath("new");
+  existingBtn.onclick = () => setPath("existing");
 
   // --- 步驟 2：串接社群 + 複製設定指令 ---
   const step2 = el("div", null, "ob-step");
@@ -407,12 +452,18 @@ function mountMuseOnboarding() {
     + "全部完成後，到下方「② 快速模板設定」建立你的規則（還沒登入的話先用 LINE 或 Google 登入）。"
     + "正式全自動系統審核通過後會協助你搬家，關鍵字和文案不用重設。"));
 
-  const checks = [
-    ["downloaded", "已下載 Muse 並完成註冊"],
-    ["referral", "已在 48 小時內於設定兌換推薦碼 " + MUSE_REFERRAL_CODE],
-    ["connected", "已在 Muse 串接我的 FB／IG／Threads"],
-    ["command", "已把設定指令貼給我的 Muse"],
-  ];
+  const checksFor = () => path === "existing"
+    ? [
+        ["account", "已確認我的 Muse 帳號可以正常登入"],
+        ["connected", "已在 Muse 串接我的 FB／IG／Threads"],
+        ["command", "已把設定指令貼給我的 Muse"],
+      ]
+    : [
+        ["downloaded", "已下載 Muse 並完成註冊"],
+        ["referral", "已在 48 小時內於設定兌換推薦碼 " + MUSE_REFERRAL_CODE],
+        ["connected", "已在 Muse 串接我的 FB／IG／Threads"],
+        ["command", "已把設定指令貼給我的 Muse"],
+      ];
   const saved = (() => {
     try { return JSON.parse(localStorage.getItem("muse-onboarding-checks") || "{}"); }
     catch { return {}; }
@@ -424,21 +475,25 @@ function mountMuseOnboarding() {
   goHint.setAttribute("role", "status");
 
   function refreshChecks() {
+    const checks = checksFor();
     const all = checks.every(([key]) => saved[key]);
     goBtn.disabled = !all;
     goHint.textContent = all
       ? "都完成了！到快速模板設定建立你的第一條規則吧。"
-      : "完成上面四項勾選後，就能前往快速模板設定。";
+      : `完成上面 ${checks.length} 項勾選後，就能前往快速模板設定。`;
     try { localStorage.setItem("muse-onboarding-checks", JSON.stringify(saved)); } catch { /* 隱私模式忽略 */ }
   }
-  for (const [key, text] of checks) {
-    const label = el("label", null, "tpl-enabled ob-check");
-    const input = el("input");
-    input.type = "checkbox";
-    input.checked = !!saved[key];
-    input.onchange = () => { saved[key] = input.checked; refreshChecks(); };
-    label.append(input, document.createTextNode(text));
-    checkList.append(label);
+  function renderChecks() {
+    checkList.replaceChildren(...checksFor().map(([key, text]) => {
+      const label = el("label", null, "tpl-enabled ob-check");
+      const input = el("input");
+      input.type = "checkbox";
+      input.checked = !!saved[key];
+      input.onchange = () => { saved[key] = input.checked; refreshChecks(); };
+      label.append(input, document.createTextNode(text));
+      return label;
+    }));
+    refreshChecks();
   }
   goBtn.onclick = () => {
     const tplSection = document.getElementById("templates");
@@ -450,7 +505,8 @@ function mountMuseOnboarding() {
     }
   };
   step3.append(checkList, goBtn, goHint);
-  refreshChecks();
+  renderStep1();
+  renderChecks();
 
   root.append(step1, step2, step3);
 }
