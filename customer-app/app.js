@@ -261,6 +261,257 @@ function mountTemplates(client, { saveRule, onSaved, status }) {
   };
 }
 
+// 雲端回覆先行流程：正式全自動系統 Meta 審核期間，客人先用自己的
+// Muse 串接自己的社群（半自動：Muse 草擬、客人確認送出），之後
+// 回到軍火庫用快速模板建立規則，審核通過搬家時規則不用重設。
+// 無法程式驗證客人 Muse 是否串好，以勾選清單確認（存 localStorage）。
+const MUSE_REFERRAL_CODE = "QRI58J";
+
+function copyText(text, btn) {
+  const done = () => {
+    const old = btn.textContent;
+    btn.textContent = "已複製 ✓";
+    setTimeout(() => { btn.textContent = old; }, 2000);
+  };
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+  } else fallbackCopy(text, done);
+}
+function fallbackCopy(text, done) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.append(ta);
+  ta.select();
+  try { document.execCommand("copy"); done(); } catch { /* 使用者可手動複製 */ }
+  ta.remove();
+}
+
+function mountMuseOnboarding() {
+  const root = document.getElementById("museOnboarding");
+  if (!root) return;
+  root.replaceChildren();
+
+  root.append(el("h2", "雲端回覆先行版：先用 Muse 把社群串起來"));
+  root.append(el("p",
+    "正式全自動系統還在 Meta 審核中，先不用等：用你自己的 Muse 串接你的 FB／IG／Threads，"
+    + "留言進來 Muse 會先分類、草擬回覆，你確認後再送出（半自動先行版，不是全自動）。"
+    + "串好之後回到這裡，用下方快速模板完成你的關鍵字回覆設定；審核通過搬到全自動時，規則不用重設。",
+    "tpl-hint"));
+
+  // --- 步驟 1：下載 Muse + 推薦碼，或已註冊直接跳步驟 2 ---
+  // 選擇存 localStorage；已註冊超過 48 小時不能兌換推薦碼，但不影響使用，
+  // 勾選清單也要跟著調整，不能讓已註冊用戶卡在下載/填碼的勾選。
+  let path = "new";
+  try {
+    if (localStorage.getItem("muse-onboarding-path") === "existing") path = "existing";
+  } catch { /* 隱私模式忽略 */ }
+
+  const step1 = el("div", null, "ob-step");
+  step1.append(el("h3", "步驟 1　先確認你有 Muse"));
+  const pathRow = el("div", null, "ob-path-row");
+  const newBtn = el("button", "我還沒下載 Muse", "ob-path");
+  const existingBtn = el("button", "我已經有 Muse", "ob-path");
+  newBtn.type = existingBtn.type = "button";
+  pathRow.append(newBtn, existingBtn);
+  const step1Body = el("div");
+  step1.append(pathRow, step1Body);
+
+  function codeRowEl() {
+    const codeRow = el("div", null, "ob-code-row");
+    const copyCodeBtn = el("button", "複製推薦碼", "ob-copy");
+    copyCodeBtn.type = "button";
+    copyCodeBtn.onclick = () => copyText(MUSE_REFERRAL_CODE, copyCodeBtn);
+    codeRow.append(el("strong", MUSE_REFERRAL_CODE, "ob-code"), copyCodeBtn);
+    return codeRow;
+  }
+  function renderStep1() {
+    newBtn.classList.toggle("ob-path-selected", path === "new");
+    existingBtn.classList.toggle("ob-path-selected", path === "existing");
+    newBtn.setAttribute("aria-pressed", String(path === "new"));
+    existingBtn.setAttribute("aria-pressed", String(path === "existing"));
+    step1Body.replaceChildren();
+    if (path === "new") {
+      step1Body.append(el("p",
+        "到手機應用商店下載 Muse 並註冊。加入後 48 小時內，到 Muse 的「設定」兌換下方邀請碼，"
+        + "你和邀請人雙方各得 10 億枚 Muse 代幣（實際獎勵以 App 內顯示為準）。"));
+      step1Body.append(codeRowEl());
+    } else {
+      step1Body.append(el("p",
+        "太好了，下載這步直接跳過。如果你是註冊 48 小時內的新用戶，還可以到 Muse 的「設定」"
+        + "兌換下方邀請碼，雙方各得 10 億枚 Muse 代幣（以 App 內顯示為準）；"
+        + "註冊超過 48 小時就不能兌換了，但完全不影響使用，少了代幣而已。"));
+      step1Body.append(codeRowEl());
+      const skipBtn = el("button", "直接到步驟 2：串接社群 ↓", "ob-copy ob-skip");
+      skipBtn.type = "button";
+      skipBtn.onclick = () =>
+        step2.scrollIntoView({ behavior: "smooth", block: "start" });
+      step1Body.append(skipBtn);
+    }
+  }
+  function setPath(next) {
+    path = next;
+    try { localStorage.setItem("muse-onboarding-path", path); } catch { /* 隱私模式忽略 */ }
+    renderStep1();
+    renderChecks();
+  }
+  newBtn.onclick = () => setPath("new");
+  existingBtn.onclick = () => setPath("existing");
+
+  // --- 步驟 2：串接社群 + 複製設定指令 ---
+  const step2 = el("div", null, "ob-step");
+  step2.append(el("h3", "步驟 2　在 Muse 串接你的社群，貼上設定指令"));
+  step2.append(el("p",
+    "在 Muse 裡串接你自己的 Facebook、Instagram、Threads 帳號（串你平常經營的那個帳號，"
+    + "授權前確認畫面顯示的是你的帳號）。然後選一個模板、填關鍵字和連結，"
+    + "複製產生的設定指令，貼給你的 Muse，它就會幫你設定海巡和草擬回覆。"));
+
+  const tplLabel = el("label", "選回覆模板");
+  const tplSel = el("select");
+  for (const tpl of TEMPLATES) tplSel.append(new Option(tpl.name, tpl.id));
+  tplLabel.append(tplSel);
+
+  const kwLabel = el("label", "關鍵字（粉絲留言包含這個詞就會觸發）");
+  const kwInput = el("input");
+  kwInput.maxLength = 100;
+  kwLabel.append(kwInput);
+
+  const fieldsBox = el("div", null, "tpl-fields");
+  const fieldInputs = new Map();
+
+  const patrolLabel = el("label", "海巡時間（Muse 每天檢查留言的時間）");
+  const patrolSel = el("select");
+  patrolSel.append(
+    new Option("一天三次：早上 7 點、下午 1 點、晚上 9 點", "早上 7 點、下午 1 點、晚上 9 點"),
+    new Option("一天兩次：早上 9 點、晚上 9 點", "早上 9 點、晚上 9 點"),
+    new Option("一天一次：晚上 9 點", "晚上 9 點"));
+  patrolLabel.append(patrolSel);
+
+  const cmdLabel = el("label", "設定指令（複製後貼給你的 Muse）");
+  const cmdInput = el("textarea", null, "ob-command");
+  cmdInput.readOnly = true;
+  cmdInput.rows = 10;
+  cmdLabel.append(cmdInput);
+
+  const copyCmdBtn = el("button", "複製設定指令", "ob-copy ob-copy-main");
+  copyCmdBtn.type = "button";
+  copyCmdBtn.onclick = () => copyText(cmdInput.value, copyCmdBtn);
+
+  const form = el("div", null, "ob-form");
+  form.append(tplLabel, kwLabel, fieldsBox, patrolLabel, cmdLabel, copyCmdBtn);
+  step2.append(form);
+
+  function currentTpl() {
+    return TEMPLATES.find(t => t.id === tplSel.value) || TEMPLATES[0];
+  }
+  function refreshCommand() {
+    const tpl = currentTpl();
+    const v = {};
+    for (const [key, input] of fieldInputs) v[key] = input.value.trim();
+    const keyword = kwInput.value.trim() || tpl.keywordPlaceholder.replace("例如：", "");
+    const reply = tpl.reply(v);
+    cmdInput.value =
+`請幫我設定社群留言海巡和自動回覆草稿，規則如下：
+
+1. 每天 ${patrolSel.value}（Asia/Taipei）檢查我已串接的 Facebook、Instagram、Threads 新留言、私訊和提及，依「要回的／問價想買的／垃圾騷擾」分類整理給我。
+2. 回覆模板：${tpl.name}。粉絲留言包含關鍵字「${keyword}」時，草擬這則回覆：「${reply}」
+3. 所有回覆和私訊都先給我確認，我同意後才送出，不要直接自動送出。
+4. 不要編造價格、庫存或交期；不確定的資訊標記「需我確認」。
+5. 垃圾或騷擾留言只建議隱藏或忽略，不要自行刪除。
+6. 如果平台出現限流或權限錯誤，停止該平台並告訴我，不要重試繞過。`;
+  }
+  function selectTpl() {
+    const tpl = currentTpl();
+    kwInput.placeholder = tpl.keywordPlaceholder;
+    if (!kwInput.value.trim())
+      kwInput.value = tpl.keywordPlaceholder.replace("例如：", "");
+    fieldInputs.clear();
+    fieldsBox.replaceChildren(...tpl.fields.map(f => {
+      const label = el("label", f.label);
+      const input = el("input");
+      input.placeholder = f.placeholder;
+      input.maxLength = 500;
+      input.oninput = refreshCommand;
+      fieldInputs.set(f.key, input);
+      label.append(input);
+      return label;
+    }));
+    refreshCommand();
+  }
+  tplSel.onchange = selectTpl;
+  kwInput.oninput = refreshCommand;
+  patrolSel.onchange = refreshCommand;
+  selectTpl();
+
+  // --- 步驟 3：檢查清單 + 回軍火庫完成設定 ---
+  const step3 = el("div", null, "ob-step");
+  step3.append(el("h3", "步驟 3　回到軍火庫，完成關鍵字設定"));
+  step3.append(el("p",
+    "我們沒辦法從這裡檢查你的 Muse 串好了沒，請自己確認後逐項勾選。"
+    + "全部完成後，到下方「② 快速模板設定」建立你的規則（還沒登入的話先用 LINE 或 Google 登入）。"
+    + "正式全自動系統審核通過後會協助你搬家，關鍵字和文案不用重設。"));
+
+  const checksFor = () => path === "existing"
+    ? [
+        ["account", "已確認我的 Muse 帳號可以正常登入"],
+        ["connected", "已在 Muse 串接我的 FB／IG／Threads"],
+        ["command", "已把設定指令貼給我的 Muse"],
+      ]
+    : [
+        ["downloaded", "已下載 Muse 並完成註冊"],
+        ["referral", "已在 48 小時內於設定兌換推薦碼 " + MUSE_REFERRAL_CODE],
+        ["connected", "已在 Muse 串接我的 FB／IG／Threads"],
+        ["command", "已把設定指令貼給我的 Muse"],
+      ];
+  const saved = (() => {
+    try { return JSON.parse(localStorage.getItem("muse-onboarding-checks") || "{}"); }
+    catch { return {}; }
+  })();
+  const checkList = el("div", null, "ob-checks");
+  const goBtn = el("button", "前往快速模板設定 →", "tpl-submit ob-go");
+  goBtn.type = "button";
+  const goHint = el("p", null, "tpl-status");
+  goHint.setAttribute("role", "status");
+
+  function refreshChecks() {
+    const checks = checksFor();
+    const all = checks.every(([key]) => saved[key]);
+    goBtn.disabled = !all;
+    goHint.textContent = all
+      ? "都完成了！到快速模板設定建立你的第一條規則吧。"
+      : `完成上面 ${checks.length} 項勾選後，就能前往快速模板設定。`;
+    try { localStorage.setItem("muse-onboarding-checks", JSON.stringify(saved)); } catch { /* 隱私模式忽略 */ }
+  }
+  function renderChecks() {
+    checkList.replaceChildren(...checksFor().map(([key, text]) => {
+      const label = el("label", null, "tpl-enabled ob-check");
+      const input = el("input");
+      input.type = "checkbox";
+      input.checked = !!saved[key];
+      input.onchange = () => { saved[key] = input.checked; refreshChecks(); };
+      label.append(input, document.createTextNode(text));
+      return label;
+    }));
+    refreshChecks();
+  }
+  goBtn.onclick = () => {
+    const tplSection = document.getElementById("templates");
+    if (tplSection && !tplSection.hidden) {
+      tplSection.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      goHint.textContent = "請先在上方用 LINE 或 Google 登入軍火庫，登入後快速模板設定就會出現。";
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+  step3.append(checkList, goBtn, goHint);
+  renderStep1();
+  renderChecks();
+
+  root.append(step1, step2, step3);
+}
+mountMuseOnboarding();
+
 const $=id=>document.getElementById(id), status=t=>{$("detail").textContent=t;};
 const client=createClient("https://kxwqhuaiplclueehyxdz.supabase.co","sb_publishable_iBPK7inIpaSIw71cPB14Ug_AwCxzz8X",{auth:{flowType:"pkce",detectSessionInUrl:true}});
 const updateTemplates=mountTemplates(client,{saveRule,status,onSaved:async()=>renderRules(await listRules(client))});
