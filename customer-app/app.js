@@ -562,18 +562,57 @@ function mountMuseOnboarding() {
 try{mountMuseOnboarding();}catch(e){console.error("onboarding",e);}
 
 const $=id=>document.getElementById(id), status=t=>{$("detail").textContent=t;};
-const client=createClient("https://kxwqhuaiplclueehyxdz.supabase.co","sb_publishable_iBPK7inIpaSIw71cPB14Ug_AwCxzz8X",{auth:{flowType:"pkce",detectSessionInUrl:true}});
+const client=createClient("https://kxwqhuaiplclueehyxdz.supabase.co","sb_publishable_iBPK7inIpaSIw71cPB14Ug_AwCxzz8X",{auth:{flowType:"pkce",detectSessionInUrl:false}});
+// LINE 登入回調處理：手動交換 code 才能看見錯誤。detectSessionInUrl 自動交換失敗時
+// 會靜默吞掉錯誤、參數留在網址上，畫面看起來像沒登入，使用者反覆點 LINE 就變迴圈。
+const AUTH_LOOP_KEY="line-login-attempts";
+function authAttempts(){try{const now=Date.now();return JSON.parse(sessionStorage.getItem(AUTH_LOOP_KEY)||"[]").filter(t=>now-t<300000);}catch{return[];}}
+function recordAuthAttempt(){try{sessionStorage.setItem(AUTH_LOOP_KEY,JSON.stringify([...authAttempts(),Date.now()]));}catch{}}
+function clearAuthAttempts(){try{sessionStorage.removeItem(AUTH_LOOP_KEY);}catch{}}
+function cleanAuthUrl(){const u=new URL(location.href);for(const k of ["code","error","error_code","error_description","state"])u.searchParams.delete(k);if(u.hash==="#_=_"||u.hash.startsWith("#access_token")||u.hash.startsWith("#error"))u.hash="";history.replaceState(null,"",u.href);}
+let authCallbackError="";
+async function handleAuthCallback(){
+  const u=new URL(location.href);
+  const err=u.searchParams.get("error_description")||u.searchParams.get("error");
+  const code=u.searchParams.get("code");
+  if(err){authCallbackError=err;cleanAuthUrl();return;}
+  if(!code){if(u.hash==="#_=_")cleanAuthUrl();return;}
+  try{
+    const {data,error}=await client.auth.exchangeCodeForSession(code);
+    if(error)throw error;
+    if(!data.session)throw Error("no_session（登入成功但工作階段未建立）");
+    clearAuthAttempts();
+  }catch(e){
+    // 常見原因：手機切到 LINE App 後用不同瀏覽器回來，PKCE verifier 不在這個瀏覽器。
+    authCallbackError=(e.message||"exchange_failed")+"（可能是回來時換了瀏覽器，請全程用同一個外部瀏覽器操作）";
+    recordAuthAttempt();
+  }finally{cleanAuthUrl();}
+}
 let updateTemplates=()=>{};try{updateTemplates=mountTemplates(client,{saveRule,status,onSaved:async()=>renderRules(await listRules(client))});}catch(e){console.error("templates",e);}
 const tg=document.createElement("button");tg.type="button";tg.textContent="綁定 Telegram 管理機器人";tg.hidden=true;$("connect").after(tg);
-async function refresh(){tg.hidden=true;if(!client)return status("尚未設定登入服務");$("admin").hidden=true;$("admin").replaceChildren();const row=await loadMembership(client);if(row){try{await mountAdmin(client,$("admin"));}catch(e){console.error("admin",e);}}$("member").textContent=({trial:"免費體驗中",paid:"月租有效",expired:"會員已到期",blocked:"尚未登入或已停用"})[membership(row)]; const expiry=membership(row)==="paid"?row?.paid_until:row?.trial_ends_at; $("days").textContent=["trial","paid"].includes(membership(row))?"剩餘 "+Math.max(0,Math.ceil((Date.parse(expiry)-Date.now())/86400000))+" 天":""; $("patrol").hidden=true;$("patrol").replaceChildren();$("rules").hidden=true;$("templates").hidden=true;updateTemplates([]);$("connect").hidden=true;if(!row||!["trial","paid"].includes(membership(row)))return;$("rules").hidden=false;$("templates").hidden=false;$("connect").hidden=false;tg.hidden=false;const accounts=await listAccounts(client);await resumeSocial(accounts);if(!accounts.length)status("尚未連結社群帳號，請先授權。");$("account").replaceChildren(...accounts.map(a=>new Option(({facebook:"Facebook 粉絲專頁",instagram:"Instagram",threads:"Threads"}[a.platform]||a.platform)+"（已連結）",JSON.stringify(a))));updateTemplates(accounts);resetPosts();$("loadPosts").disabled=!accounts.length;renderRules(await listRules(client));}
+async function refresh(){tg.hidden=true;if(!client)return status("尚未設定登入服務");
+ const {data:sessionData}=await client.auth.getSession().catch(()=>({data:{}}));
+ const loggedIn=!!sessionData?.session;
+ $("line").hidden=loggedIn;$("logout").hidden=!loggedIn;
+ if(authCallbackError){loginStatus.textContent="LINE 登入未完成："+authCallbackError+"。請再試一次；若一直失敗，把這行截圖給管理員。";showLoopBreakerIfNeeded();}
+ else if(!loggedIn)showLoopBreakerIfNeeded();$("admin").hidden=true;$("admin").replaceChildren();const row=await loadMembership(client);if(row){try{await mountAdmin(client,$("admin"));}catch(e){console.error("admin",e);}}$("member").textContent=loggedIn&&!row?"已登入，查不到會員資格（請聯絡客服，不要重複登入）":({trial:"免費體驗中",paid:"月租有效",expired:"會員已到期",blocked:"尚未登入或已停用"})[membership(row)]; const expiry=membership(row)==="paid"?row?.paid_until:row?.trial_ends_at; $("days").textContent=["trial","paid"].includes(membership(row))?"剩餘 "+Math.max(0,Math.ceil((Date.parse(expiry)-Date.now())/86400000))+" 天":""; $("patrol").hidden=true;$("patrol").replaceChildren();$("rules").hidden=true;$("templates").hidden=true;updateTemplates([]);$("connect").hidden=true;if(!row||!["trial","paid"].includes(membership(row)))return;$("rules").hidden=false;$("templates").hidden=false;$("connect").hidden=false;tg.hidden=false;const accounts=await listAccounts(client);await resumeSocial(accounts);if(!accounts.length)status("尚未連結社群帳號，請先授權。");$("account").replaceChildren(...accounts.map(a=>new Option(({facebook:"Facebook 粉絲專頁",instagram:"Instagram",threads:"Threads"}[a.platform]||a.platform)+"（已連結）",JSON.stringify(a))));updateTemplates(accounts);resetPosts();$("loadPosts").disabled=!accounts.length;renderRules(await listRules(client));}
 let postRequest=0;
 function resetPosts(){postRequest++;$("post").replaceChildren(new Option("請先讀取貼文",""));$("post").disabled=true;$("save").disabled=true;$("postStatus").textContent="";}
 const run=fn=>async()=>{try{await fn();}catch{status("操作未完成，請確認登入、會員資格及服務設定。");}};
 const nearStatus=(anchorId,id)=>{let n=document.getElementById(id);if(!n){n=document.createElement("p");n.id=id;n.setAttribute("role","status");n.className="tpl-status";$(anchorId).after(n);}return n;};
 const loginStatus=nearStatus("logout","loginStatus");
+const clearAuthBtn=document.createElement("button");clearAuthBtn.type="button";clearAuthBtn.textContent="清除登入狀態並重試";clearAuthBtn.hidden=true;loginStatus.after(clearAuthBtn);
+clearAuthBtn.onclick=async()=>{clearAuthBtn.disabled=true;try{await client.auth.signOut({scope:"local"});}catch{}
+ try{for(const k of Object.keys(localStorage))if(k.startsWith("sb-"))localStorage.removeItem(k);}catch{}
+ clearAuthAttempts();cleanAuthUrl();location.replace(new URL("./",location.href).href);};
+function showLoopBreakerIfNeeded(){
+  if(authAttempts().length>=3){$("line").disabled=true;clearAuthBtn.hidden=false;
+    loginStatus.textContent="偵測到登入反覆失敗，已先停止跳轉。請按「清除登入狀態並重試」，並全程用同一個外部瀏覽器操作（不要在 LINE 內建瀏覽器）。";}
+}
 const connectStatus=nearStatus("threads","connectStatus");
-for(const [id,p] of [["line","custom:line-oauth"]]){$(id).disabled=!client;$(id).onclick=async()=>{const b=$(id),old=b.textContent;b.disabled=true;b.textContent="正在前往 LINE 登入…";loginStatus.textContent="正在前往 LINE 登入，請稍候…";try{await login(client,p);}catch(e){b.disabled=false;b.textContent=old;loginStatus.textContent="LINE 登入未完成（"+(e.message||"unknown")+"），請再試一次；若一直失敗，把這行截圖給管理員。";}};}
-$("logout").disabled=!client;$("logout").onclick=run(async()=>{sessionStorage.removeItem("app11-chain");const r=await client.auth.signOut();if(r.error)throw r.error;await refresh();});
+for(const [id,p] of [["line","custom:line-oauth"]]){$(id).disabled=!client;$(id).onclick=async()=>{const b=$(id),old=b.textContent;b.disabled=true;b.textContent="正在前往 LINE 登入…";loginStatus.textContent="正在前往 LINE 登入，請稍候…";try{const {data}=await client.auth.getSession();if(data.session){b.disabled=false;b.textContent=old;loginStatus.textContent="已登入，不用重複登入。";await refresh();return;}
+recordAuthAttempt();await login(client,p);}catch(e){b.disabled=false;b.textContent=old;loginStatus.textContent="LINE 登入未完成（"+(e.message||"unknown")+"），請再試一次；若一直失敗，把這行截圖給管理員。";}};}
+$("logout").disabled=!client;$("logout").onclick=run(async()=>{sessionStorage.removeItem("app11-chain");clearAuthAttempts();authCallbackError="";const r=await client.auth.signOut();if(r.error)throw r.error;await refresh();});
 $("rules").onsubmit=e=>{e.preventDefault();void run(async()=>{await saveRule(client,{...JSON.parse($("account").value),post_id:$("post").value,keyword:$("keyword").value,reply:$("reply").value,enabled:$("enabled").checked});await refresh();status("規則已儲存");})();};
 async function authorize(p){const {data,error}=await client.auth.getSession();if(error||!data.session)throw Error("login_required（登入已失效，請先重新登入）");const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),20000);let r;try{r=await fetch("https://kxwqhuaiplclueehyxdz.supabase.co/functions/v1/social-oauth?platform="+p,{method:"POST",headers:{Authorization:"Bearer "+data.session.access_token},signal:ctrl.signal});}catch(e){throw Error(e.name==="AbortError"?"timeout（服務回應太慢，請再試一次）":"network（網路連不上授權服務）");}finally{clearTimeout(timer);}const body=await r.json().catch(()=>({}));if(!r.ok||!body.url)throw Error((body.error||("http_"+r.status))+"（授權服務未回傳連結）");const u=new URL(body.url);if(u.protocol!=="https:"||!["www.facebook.com","www.instagram.com","threads.net"].includes(u.hostname))throw Error("invalid_redirect");location.assign(u.href);}
 for(const p of ["facebook","instagram","threads"]){$(p).onclick=async()=>{const b=$(p),old=b.textContent;if(b.disabled)return;b.disabled=true;b.textContent="正在前往授權…";connectStatus.textContent="正在取得授權連結，請稍候，不要重複點…";try{sessionStorage.removeItem("app11-chain");await authorize(p);}catch(e){b.disabled=false;b.textContent=old;connectStatus.textContent="連結未完成（"+(e.message||"unknown")+"）。請再試一次；若一直失敗，把這行截圖給管理員。";}};}
@@ -599,7 +638,10 @@ async function resumeSocial(accounts){
 $("account").onchange=resetPosts;
 $("post").onchange=()=>{$("save").disabled=!$("post").value;};
 $("loadPosts").onclick=async()=>{resetPosts();const seq=postRequest;const account=$("account").value;if(!account)return; $("postStatus").textContent="讀取中…";try{const {data,error}=await client.auth.getSession();if(error||!data.session)throw Error("login");const a=JSON.parse(account);const r=await fetch("https://kxwqhuaiplclueehyxdz.supabase.co/functions/v1/social-posts",{method:"POST",headers:{Authorization:"Bearer "+data.session.access_token,"Content-Type":"application/json"},body:JSON.stringify({platform:a.platform,account_id:a.account_id})});const body=await r.json();if(seq!==postRequest||account!==$("account").value)return;if(!r.ok||!Array.isArray(body.posts))throw Error(body.error||("http_"+r.status));$("post").replaceChildren(new Option("請選擇貼文",""),...body.posts.map(p=>new Option((p.time||"").slice(0,10)+" "+(p.text||"無文字貼文")+" / "+p.id,p.id)));$("post").disabled=!body.posts.length;$("postStatus").textContent="已取得 "+body.posts.length+" 則貼文"+(body.has_more?"（僅顯示最新一頁）":"");}catch(e){if(seq===postRequest)$("postStatus").textContent="讀取貼文失敗（"+(e.message||"unknown")+"）。請先到①重新連結這個社群帳號再試；若仍失敗，把這行錯誤訊息截圖給管理員。";}};
-$("google").disabled=true;void run(refresh)();if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});
+$("google").disabled=true;
+let refreshTimer=0;
+client.auth.onAuthStateChange(()=>{clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>void run(refresh)(),300);});
+void (async()=>{await handleAuthCallback();await run(refresh)();})();if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});
 
 tg.onclick=run(async()=>{const {data,error}=await client.auth.getSession();if(error||!data.session)throw Error("login");const r=await fetch("https://kxwqhuaiplclueehyxdz.supabase.co/functions/v1/telegram-member?action=link",{method:"POST",headers:{Authorization:"Bearer "+data.session.access_token}});const b=await r.json();if(!r.ok||!b.url)throw Error("binding");const u=new URL(b.url);if(u.protocol!=="https:"||u.hostname!=="t.me"||!/^\/[A-Za-z0-9_]{5,32}$/.test(u.pathname)||! /^[a-f0-9]{48}$/.test(u.searchParams.get("start")||""))throw Error("redirect");location.assign(u.href);});
 
