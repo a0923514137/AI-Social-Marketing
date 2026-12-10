@@ -2,22 +2,22 @@
 <html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI 軍火庫訂閱</title>
 <style>body{font:17px system-ui,sans-serif;background:#f4f8fc;color:#17334d;margin:0}main{max-width:440px;margin:48px auto;padding:24px;background:white;border-radius:16px}button{background:#087d42;color:white;border:0;padding:14px;border-radius:8px;width:100%;font:inherit}button:disabled{opacity:.5}button{margin:8px 0}input,textarea{display:block;box-sizing:border-box;width:100%;font:inherit;padding:12px;margin:6px 0 16px;border:1px solid #b7c5d1;border-radius:8px}label{font-weight:600}a{color:#17649a}</style>
-<main><a href="./v12-4.html">返回軍火庫</a><h1>AI 軍火庫 VIP</h1><h2>NT$60／30天</h2><p>使用股市 LINE 官方帳號的既有會員身分登入。</p><button id="login">LINE 登入</button><p id="status" role="status">請先登入 LINE。</p><section id="transfer-panel" hidden>
+<main><a href="./index.html">返回軍火庫</a><h1>AI 軍火庫 VIP</h1><h2>NT$60／30天</h2><p>使用股市 LINE 官方帳號的既有會員身分登入。</p><button id="login">LINE 登入</button><p id="status" role="status">請先登入 LINE。</p><section id="transfer-panel" hidden>
 <h3>銀行轉帳回報</h3>
 <p>會費 NT$60／30 天。請先依官方 LINE 提供的匯款資訊完成轉帳，再按下轉帳回報。</p>
 <p>本頁不會自動扣款；須由管理員確認實際入帳後才會開通 VIP。</p>
 <button id="report" type="button">送出轉帳回報</button>
 </section>
 <button id="refresh" type="button">查詢審核狀態</button>
-<p id="payment-status" role="status">請先 LINE 登入，才能查詢轉帳回報狀態。</p><p><a href="./v12-4.html">返回資源中心</a></p></main>
+<p id="payment-status" role="status">請先 LINE 登入，才能查詢轉帳回報狀態。</p><p><a href="./index.html">返回資源中心</a></p></main>
 <script type="module">
 const endpoint="https://eziafqttckcdvjxxvxsv.supabase.co/functions/v1/arsenal-subscription";
 const status=document.querySelector("#status"),login=document.querySelector("#login");
 const call=async(body,token)=>{const r=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error||"LOGIN_FAILED");return j;};
-login.onclick=async()=>{login.disabled=true;try{const verifier=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");sessionStorage.setItem("arsenal-login-return","subscribe");sessionStorage.setItem("arsenal-pkce",verifier);const j=await call({action:"start",verifier});const url=new URL(j.url);if(url.origin!=="https://access.line.me"||url.pathname!=="/oauth2/v2.1/authorize")throw Error("INVALID_URL");sessionStorage.setItem("arsenal-state",url.searchParams.get("state"));location.assign(url.href);}catch(e){status.textContent=e.message==="LOGIN_NOT_CONFIGURED"?"登入服務尚未設定完成。":"無法啟動 LINE 登入，請稍後重試。";login.disabled=false;}};
+login.onclick=async()=>{login.disabled=true;try{const verifier=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");localStorage.setItem("arsenal-login-return","subscribe");localStorage.setItem("arsenal-pkce",verifier);const j=await call({action:"start",verifier});const url=new URL(j.url);if(url.origin!=="https://access.line.me"||url.pathname!=="/oauth2/v2.1/authorize")throw Error("INVALID_URL");localStorage.setItem("arsenal-state",url.searchParams.get("state"));try{const pend=JSON.parse(localStorage.getItem("arsenal-pending")||"{}");const now=Date.now();for(const k in pend)if(now-pend[k].t>600000)delete pend[k];pend[url.searchParams.get("state")]={v:verifier,t:now};localStorage.setItem("arsenal-pending",JSON.stringify(pend));}catch{}location.assign(url.href);}catch(e){status.textContent=e.message==="LOGIN_NOT_CONFIGURED"?"登入服務尚未設定完成。":"無法啟動 LINE 登入，請稍後重試。";login.disabled=false;}};
 const paymentStatus=document.querySelector("#payment-status");
 const report=document.querySelector("#report"),refresh=document.querySelector("#refresh"),panel=document.querySelector("#transfer-panel");
-const session=()=>sessionStorage.getItem("arsenal-line-session");
+const session=()=>localStorage.getItem("arsenal-line-session");
 let busy=false;
 async function refreshReport(){
  if(busy)return;busy=true;panel.hidden=true;refresh.disabled=true;
@@ -46,9 +46,9 @@ const p=new URLSearchParams(location.search);
 if(p.has("code")||p.has("error")){
  history.replaceState(null,"",location.pathname);
  login.disabled=true;
- const verifier=sessionStorage.getItem("arsenal-pkce"),state=sessionStorage.getItem("arsenal-state");
- sessionStorage.removeItem("arsenal-login-return");sessionStorage.removeItem("arsenal-pkce");sessionStorage.removeItem("arsenal-state");sessionStorage.removeItem("arsenal-line-session");
- try{if(!verifier||!state||state!==p.get("state")||p.has("error"))throw Error("INVALID_CALLBACK");status.textContent="正在驗證 LINE 會員…";const j=await call({action:"callback",code:p.get("code"),state,verifier});if(j.verified!==true||!j.session)throw Error("LOGIN_FAILED");sessionStorage.setItem("arsenal-line-session",j.session);status.textContent="LINE 會員驗證成功。";location.replace("./v12-4.html");}catch{status.textContent="LINE 登入未完成，請重新登入。";}finally{login.disabled=false;}
+ const state=p.get("state");let verifier=null;try{const pend=JSON.parse(localStorage.getItem("arsenal-pending")||"{}");verifier=pend[state]?.v||null;delete pend[state];localStorage.setItem("arsenal-pending",JSON.stringify(pend));}catch{}if(!verifier&&localStorage.getItem("arsenal-state")===state)verifier=localStorage.getItem("arsenal-pkce");
+ localStorage.removeItem("arsenal-login-return");localStorage.removeItem("arsenal-pkce");localStorage.removeItem("arsenal-state");
+ try{if(p.has("error"))throw Error("LINE 授權未完成，請重新登入。");if(!verifier||!state)throw Error("登入驗證資料遺失（回調開在不同瀏覽器）：請回到原本點登入的瀏覽器重新登入，或複製軍火庫網址到 LINE 內建瀏覽器開啟後登入，不要在這個分頁重複點。");status.textContent="正在驗證 LINE 會員…";const j=await call({action:"callback",code:p.get("code"),state,verifier});if(j.verified!==true||!j.session)throw Error("LOGIN_FAILED");localStorage.setItem("arsenal-line-session",j.session);status.textContent="LINE 會員驗證成功。";location.replace("./index.html");}catch(e){status.textContent=e.message||"LINE 登入未完成，請重新登入。";}finally{login.disabled=false;}
 }
 
 if(session()&&!p.has("code")&&!p.has("error")){status.textContent="已登入 LINE，正在查詢會員回報。";await refreshReport();}
