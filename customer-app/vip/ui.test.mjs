@@ -8,7 +8,7 @@ function setup({token=null,status=200,paidUntil='2099-01-01T00:00:00Z',search=''
  if(token)storage.set('arsenal-line-session',token);
  if(state)storage.set('arsenal-state',state);
  if(verifier)storage.set('arsenal-pkce',verifier);
- function el(){return {replaceWith(node){this.replacement=node},children:[],value:'',_text:'',get textContent(){return this._text},set textContent(v){this._text=v;this.children=[]},append(...x){this.children.push(...x)},replaceChildren(){this.children=[];this._text=''},querySelectorAll(s){assert.equal(s,'button');return this.buttons??=[el(),el()]},showModal(){this.open=true},close(){this.open=false}}}
+ function el(){return {style:{},select(){},replaceWith(node){this.replacement=node},children:[],value:'',_text:'',get textContent(){return this._text},set textContent(v){this._text=v;this.children=[]},append(...x){this.children.push(...x)},replaceChildren(){this.children=[];this._text=''},querySelectorAll(s){assert.equal(s,'button');return this.buttons??=[el(),el()]},showModal(){this.open=true},close(){this.open=false}}}
  const get=id=>{if(!nodes.has(id))nodes.set(id,el());return nodes.get(id)};
  const financeHtml='<html><body><main>財務工具</main></body></html>'; const financeBytes=new TextEncoder().encode(financeHtml); const fixture=new Uint8Array(78068).fill(32); fixture.set(financeBytes); const opened=[]; const ctx=vm.createContext({TextDecoder,document:{getElementById:get,createElement:el},Blob,URL:class extends URL {static createObjectURL(blob){return URL.createObjectURL(blob)}},URLSearchParams,location:{assign:url=>opened.push(url),search,pathname:'/app/vip/'},history:{replaceState(){}},localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},sessionStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},fetch:async(url,opt)=>{requests.push({url,opt});if(url.endsWith('/arsenal-subscription'))return {ok:true,json:async()=>({verified:true,session:'callback-token'})};if(url.endsWith('/member/finance'))return new Response(financeStatus===200?fixture:null,{status:financeStatus,headers:{'Content-Type':'application/octet-stream'}});assert.ok(url.endsWith('/member/resources'));assert.equal(opt.headers.Authorization,'Bearer '+storage.get('arsenal-line-session'));return {ok:status===200,status,json:async()=>({memberLevel:status===403?'free':'vip',paidUntil,resources:[{title:'VIP 教學',content:'private content'}]})}}});
  const run=s=>vm.runInContext(s,ctx);
@@ -52,6 +52,16 @@ test('finance card displays VIP denial without opening a document',async()=>{
 });
 test('product introductions stay isolated on repeated switching',async()=>{const {get,ready}=setup();await ready;const cards=get('cards').children;const intro=i=>{get('detail').close();cards[i].buttons[0].onclick();return [get('db').textContent,...get('db').children.map(x=>x.textContent)].join(' ')};const first=intro(0);assert.match(first,/README\.md/);assert.equal(intro(0),first);const stock=intro(2);assert.match(stock,/成交倍增股/);assert.doesNotMatch(stock,/README\.md|下載技能 ZIP 安裝包/);for(let i=2;i<cards.length;i++)assert.doesNotMatch(intro(i),/README\.md|下載技能 ZIP 安裝包/);assert.equal(intro(0),first);});
 
-for(const [token,status,allowed] of [[null,200,false],['valid',403,false],['valid',200,true]])test('cloud social entry '+String(token)+status,async()=>{const {get,ready,opened}=setup({token,status});await ready;const button=get('cards').children.find(card=>card.buttons[1].onclick?.name==='openCloudSocial').buttons[1];await button.onclick();assert.equal(opened.length,allowed?1:0);if(allowed)assert.equal(opened[0],'https://a0923514137.github.io/AI-Social-Marketing/app/');});
+for(const [token,status,allowed] of [[null,200,false],['valid',403,false],['valid',200,true]])test('cloud social entry '+String(token)+status,async()=>{const {get,ready,opened}=setup({token,status});await ready;const button=get('cards').children.find(card=>card.buttons[1].onclick?.name==='openCloudSocial').buttons[1];await button.onclick();assert.equal(opened.length,allowed?1:0);if(allowed)assert.equal(opened[0],'../#museOnboarding');});
 
 test('cloud and standalone cards are adjacent at top',async()=>{const {get,ready}=setup();await ready;const cards=get('cards').children;assert.equal(cards[0].buttons[1].textContent,'下載技能 ZIP');assert.equal(cards[1].buttons[1].onclick.name,'openCloudSocial');});
+
+test('cloud card is Muse-first with tutorial, referral, patrol command and skill note',async()=>{
+ const {get,ready}=setup();await ready;
+ const card=get('cards').children[1];
+ card.buttons[0].onclick();
+ const texts=[get('db').textContent,...get('db').children.map(x=>x.textContent||x.value||'')].join(' ');
+ assert.match(get('dt').textContent,/Muse 先行版/);
+ for(const s of ['半自動先行版','QRI58J','48 小時','已經註冊過 Muse','串接 Facebook、Instagram、Threads','確認目前登入的是你要綁定的帳號','海巡時間','要回的、問價想買的、垃圾','我確認後才送出','回軍火庫建規則','技能版','規則不用重設','複製推薦碼','複製設定指令'])assert.ok(texts.includes(s),s);
+ assert.doesNotMatch(texts,/免下載、免自行架設|綁定 Telegram 管理機器人/);
+});
