@@ -92,7 +92,7 @@ function mountMuseOnboarding() {
   root.append(el("p",
     "正式全自動系統還在 Meta 審核中，先不用等：用你自己的 Muse 串接你的 FB／IG／Threads，"
     + "留言進來 Muse 會先分類、草擬回覆，你確認後再送出（半自動先行版，不是全自動）。"
-    + "串好之後回到這裡看功能示範；想要完整功能，下載技能版交給你的 Muse 幫你設定。",
+    + "串好之後回到這裡看試玩示範；想要完整功能，下載技能版交給你的 Muse 幫你設定。",
     "tpl-hint"));
 
   // --- 步驟 1：下載 Muse + 推薦碼，或已註冊直接跳步驟 2 ---
@@ -242,10 +242,10 @@ function mountMuseOnboarding() {
 
   // --- 步驟 3：檢查清單 + 回軍火庫完成設定 ---
   const step3 = el("div", null, "ob-step");
-  step3.append(el("h3", "步驟 3　完成確認，看示範與下載技能版"));
+  step3.append(el("h3", "步驟 3　完成確認，試玩與下載技能版"));
   step3.append(el("p",
     "我們沒辦法從這裡檢查你的 Muse 串好了沒，請自己確認後逐項勾選。"
-    + "全部完成後，到下方看功能示範；想要完整功能就下載技能版，交給你的 Muse 幫你設定海巡與關鍵字。"));
+    + "全部完成後，到下方看試玩示範；想要完整功能就下載技能版，交給你的 Muse 幫你設定海巡與關鍵字。"));
 
   const checksFor = () => path === "existing"
     ? [
@@ -264,7 +264,7 @@ function mountMuseOnboarding() {
     catch { return {}; }
   })();
   const checkList = el("div", null, "ob-checks");
-  const goBtn = el("button", "看功能示範與技能版下載 ↓", "tpl-submit ob-go");
+  const goBtn = el("button", "看試玩示範與技能版下載 ↓", "tpl-submit ob-go");
   goBtn.type = "button";
   const goHint = el("p", null, "tpl-status");
   goHint.setAttribute("role", "status");
@@ -274,8 +274,8 @@ function mountMuseOnboarding() {
     const all = checks.every(([key]) => saved[key]);
     goBtn.disabled = !all;
     goHint.textContent = all
-      ? "都完成了！往下看功能示範，或下載技能版交給 AI 設定。"
-      : `完成上面 ${checks.length} 項勾選後，就能前往示範與技能版下載。`;
+      ? "都完成了！往下看試玩示範，或下載技能版交給 AI 設定。"
+      : `完成上面 ${checks.length} 項勾選後，就能前往試玩與技能版下載。`;
     try { localStorage.setItem("muse-onboarding-checks", JSON.stringify(saved)); } catch { /* 隱私模式忽略 */ }
   }
   function renderChecks() {
@@ -301,39 +301,63 @@ function mountMuseOnboarding() {
 
 }
 
-// 功能示範 + 技能版下載：靜態示範資料，不是會員真實資料。
+// 試玩模組 + 技能版下載：假留言示範，不是會員真實資料，不會真的送出回覆。
+const DEMO_RULES=[
+ {keyword:"連結",category:"要回的",reply:"來囉！你要的連結在這裡 👉（示範連結）有任何問題都可以再留言問我喔！"},
+ {keyword:"免費",category:"問價想買的",reply:"太好了！免費試用在這裡領取 👉（示範連結）不用先付費，先用用看！"},
+ {keyword:"價格",category:"問價想買的",reply:"價格說明在這裡 👉（示範連結）有問題再留言問我！"},
+ {keyword:"多少錢",category:"問價想買的",reply:"價格說明在這裡 👉（示範連結）有問題再留言問我！"},
+ {keyword:"折扣",category:"問價想買的",reply:"折扣碼來囉：DEMO888（示範）結帳時輸入就可以用！"},
+ {keyword:"優惠",category:"問價想買的",reply:"折扣碼來囉：DEMO888（示範）結帳時輸入就可以用！"}];
+const DEMO_COMMENTS=[
+ {name:"小魚兒",platform:"Instagram",text:"請問連結在哪裡？想看完整工具清單"},
+ {name:"阿哲",platform:"Facebook",text:"想領免費試用，要怎麼開始？"},
+ {name:"Mia",platform:"Threads",text:"請問價格多少錢？有月費方案嗎"},
+ {name:"小安",platform:"Instagram",text:"有折扣優惠嗎？想買給團隊用"},
+ {name:"路人甲",platform:"Threads",text:"今天天氣真好，推推這篇"},
+ {name:"廣告帳號",platform:"Facebook",text:"加我好友領獎金，保證賺錢",spam:true}];
 function mountDemo() {
   const root = document.getElementById("demo");
   if (!root) return;
   root.replaceChildren();
-  root.append(el("h2", "功能示範"));
-  root.append(el("p", "以下為功能示範畫面（示範資料），實際使用時由你的 Muse 依你的帳號與關鍵字運作。", "tpl-hint"));
-  const flow = el("div", null, "demo-flow");
-  const card = (title, body) => {
-    const c = el("div", null, "demo-card");
-    c.append(el("strong", title), el("p", body));
-    return c;
+  const head=el("h2","試玩：粉絲留言怎麼觸發自動回覆 ");
+  head.append(el("span","示範","demo-badge"));
+  root.append(head);
+  root.append(el("p","按下面的按鈕，會有一則假的粉絲留言掉進來。留言命中關鍵字，自動回覆草稿就會即時出現並顯示海巡分類；實際使用時回覆會先給你確認，你同意才送出。","tpl-hint"));
+  const feed=el("div",null,"demo-feed"); feed.id="demoFeed";
+  const empty=el("p","還沒有留言，按「模擬一則粉絲留言」試玩看看。","tpl-hint demo-empty");
+  feed.append(empty);
+  const row=el("div",null,"demo-actions");
+  const simBtn=el("button","＋ 模擬一則粉絲留言","demo-sim"); simBtn.type="button"; simBtn.id="demoSimulate";
+  const clearBtn=el("button","清空留言","demo-clear"); clearBtn.type="button"; clearBtn.id="demoClear";
+  const count=el("span","已模擬 0 則留言，自動回覆觸發 0 次","demo-count"); count.id="demoCount";
+  row.append(simBtn,clearBtn,count);
+  root.append(feed,row);
+  let idx=0,total=0,triggered=0;
+  const renderCount=()=>{count.textContent=`已模擬 ${total} 則留言，自動回覆觸發 ${triggered} 次`;};
+  simBtn.onclick=()=>{
+    const c=DEMO_COMMENTS[idx%DEMO_COMMENTS.length]; idx++; total++;
+    empty.remove();
+    const rule=c.spam?null:DEMO_RULES.find(r=>c.text.includes(r.keyword));
+    const category=c.spam?"垃圾／騷擾":(rule?rule.category:"要回的");
+    const item=el("div",null,"demo-item");
+    const meta=el("div",null,"demo-meta");
+    meta.append(el("strong",c.name),el("span",c.platform,"demo-platform"),el("span",`海巡分類：${category}`,"demo-category"));
+    item.append(meta,el("p",c.text,"demo-text"));
+    if(rule){triggered++;
+      const reply=el("div",null,"demo-reply");
+      reply.append(el("strong",`自動回覆草稿・命中關鍵字「${rule.keyword}」`),el("p",rule.reply));
+      item.append(reply);
+    }else{
+      item.append(el("p",c.spam?"建議隱藏或忽略，不會自動回覆。":"未命中關鍵字，已分類待你親自回覆。","demo-pending"));
+    }
+    feed.prepend(item); renderCount();
   };
-  flow.append(
-    card("1. 粉絲留言關鍵字", "「想領免費試用，連結在哪？」— 留言包含關鍵字「免費」"),
-    card("2. AI 分類", "海巡分類：問價想買的（優先處理）"),
-    card("3. 草擬回覆", "「太好了！免費試用在這裡領取 👉（你的連結）不用先付費，先用用看！」"),
-    card("4. 你確認後送出", "回覆先給你看，你同意才送出，不會亂回。"));
-  root.append(flow);
-  root.append(el("h3", "關鍵字規則（示範）"));
-  const rules = el("ul", null, "demo-rules");
-  for (const r of ["關鍵字「連結」→ 回覆你的連結", "關鍵字「價格」→ 回覆價格說明", "關鍵字「免費」→ 回覆免費試用連結", "關鍵字「優惠」→ 回覆折扣碼"])
-    rules.append(el("li", r));
-  root.append(rules);
-  root.append(el("h3", "海巡分類結果（示範）"));
-  const patrol = el("ul", null, "demo-rules");
-  for (const r of ["要回的：2 則", "問價想買的：1 則（已草擬回覆）", "垃圾／騷擾：1 則（建議隱藏）"])
-    patrol.append(el("li", r));
-  root.append(patrol);
+  clearBtn.onclick=()=>{feed.replaceChildren(empty);total=0;triggered=0;idx=0;renderCount();};
   const cta = el("div", null, "demo-cta");
-  cta.append(el("h3", "想要這些功能？下載技能版，交給 AI 幫你設定"));
-  cta.append(el("p", "到 VIP 軍火庫下載「AI 社群關鍵字自動回覆技能」，把技能交給你自己的 Muse，AI 會一步步幫你設定海巡與關鍵字回覆，不用自己摸索。"));
-  const link = el("a", "前往下載技能版 →", "demo-download");
+  cta.append(el("h3", "想要這些功能？下載技能版 zip，交給 AI 幫你設定"));
+  cta.append(el("p", "到 VIP 軍火庫下載「AI 社群關鍵字自動回覆技能」zip，把技能交給你自己的 Muse，AI 會一步步幫你設定海巡與關鍵字回覆，不用自己摸索。"));
+  const link = el("a", "前往下載技能版 zip →", "demo-download");
   link.href = "vip/";
   cta.append(link);
   root.append(cta);
