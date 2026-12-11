@@ -1,5 +1,5 @@
 import {createClient} from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm";
-import {mountAdmin} from "./admin.mjs?v=20261203-v08";
+import {mountAdmin} from "./admin.mjs?v=admin-reauth-1";
 import {login,loadMembership,membership} from "./member.mjs";
 // 回覆模板定義：先行流程步驟 2 產生設定指令用。
 
@@ -412,8 +412,6 @@ function showLoopBreakerIfNeeded(){
 for(const [id,p] of [["line","custom:line-oauth"]]){$(id).disabled=!client;$(id).onclick=async()=>{const b=$(id),old=b.textContent;b.disabled=true;b.textContent="正在前往 LINE 登入…";loginStatus.textContent="正在前往 LINE 登入，請稍候…";try{const {data}=await client.auth.getSession();if(data.session){b.disabled=false;b.textContent=old;loginStatus.textContent="已登入，不用重複登入。";await refresh();return;}
 recordAuthAttempt();await login(client,p);}catch(e){b.disabled=false;b.textContent=old;loginStatus.textContent="LINE 登入未完成（"+(e.message||"unknown")+"），請再試一次；若一直失敗，把這行截圖給管理員。";}};}
 $("logout").disabled=!client;$("logout").onclick=run(async()=>{clearAuthAttempts();authCallbackError="";const r=await client.auth.signOut();if(r.error)throw r.error;await refresh();});
-("post").onchange=()=>{$("save").disabled=!$("post").value;};
-$("loadPosts").onclick=async()=>{resetPosts();const seq=postRequest;const account=$("account").value;if(!account)return; $("postStatus").textContent="讀取中…";try{const {data,error}=await client.auth.getSession();if(error||!data.session)throw Error("login");const a=JSON.parse(account);const r=await fetch("https://kxwqhuaiplclueehyxdz.supabase.co/functions/v1/social-posts",{method:"POST",headers:{Authorization:"Bearer "+data.session.access_token,"Content-Type":"application/json"},body:JSON.stringify({platform:a.platform,account_id:a.account_id})});const body=await r.json();if(seq!==postRequest||account!==$("account").value)return;if(!r.ok||!Array.isArray(body.posts))throw Error(body.error||("http_"+r.status));$("post").replaceChildren(new Option("請選擇貼文",""),...body.posts.map(p=>new Option((p.time||"").slice(0,10)+" "+(p.text||"無文字貼文")+" / "+p.id,p.id)));$("post").disabled=!body.posts.length;$("postStatus").textContent="已取得 "+body.posts.length+" 則貼文"+(body.has_more?"（僅顯示最新一頁）":"");}catch(e){if(seq===postRequest)$("postStatus").textContent="讀取貼文失敗（"+(e.message||"unknown")+"）。請先到①重新連結這個社群帳號再試；若仍失敗，把這行錯誤訊息截圖給管理員。";}};
 $("google").disabled=true;
 let refreshTimer=0;
 client.auth.onAuthStateChange(()=>{clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>void run(refresh)(),300);});
