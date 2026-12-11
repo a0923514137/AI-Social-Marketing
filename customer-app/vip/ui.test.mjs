@@ -56,12 +56,12 @@ for(const [token,status,allowed] of [[null,200,false],['valid',403,false],['vali
 
 test('cloud and standalone cards are adjacent at top',async()=>{const {get,ready}=setup();await ready;const cards=get('cards').children;assert.equal(cards[0].buttons[1].textContent,'下載技能 ZIP');assert.equal(cards[1].buttons[1].onclick.name,'openCloudSocial');});
 
-test('cloud card is Muse-first with tutorial, referral, patrol command and skill note',async()=>{
+test('cloud card intro is short Muse-first summary without tutorial',async()=>{
  const {get,ready}=setup();await ready;
  const card=get('cards').children[1];
  card.buttons[0].onclick();
  const texts=[get('db').textContent,...get('db').children.map(x=>x.textContent||x.value||'')].join(' ');
  assert.match(get('dt').textContent,/Muse 先行版/);
- for(const s of ['半自動先行版','QRI58J','48 小時','已經註冊過 Muse','串接 Facebook、Instagram、Threads','確認目前登入的是你要綁定的帳號','海巡時間','要回的、問價想買的、垃圾','我確認後才送出','回軍火庫建規則','技能版','規則不用重設','複製推薦碼','複製設定指令'])assert.ok(texts.includes(s),s);
- assert.doesNotMatch(texts,/免下載、免自行架設|綁定 Telegram 管理機器人/);
+ for(const s of ['串接 FB／IG／Threads','海巡分類','草擬回覆','你確認後才送出','半自動先行版','規則不用重設','下載技能版','立即使用'])assert.ok(texts.includes(s),s);
+ assert.doesNotMatch(texts,/教學步驟|複製推薦碼|複製設定指令|QRI58J|48 小時|免下載、免自行架設|綁定 Telegram 管理機器人/);
 });

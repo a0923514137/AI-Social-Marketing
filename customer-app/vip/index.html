@@ -93,31 +93,14 @@ if(d[4]==="robot"){
 if(d[4]==="cloud"){
  const [intro,action]=a.querySelectorAll("button");
  intro.onclick=()=>{
-  show(d[0],"先用你自己的 Muse 開始，不用等 Meta 審核。這是半自動先行版：Muse 海巡分類、草擬回覆，你確認後才送出；正式全自動版審核通過後升級，關鍵字規則不用重設。");
+  show(d[0],"先用你自己的 Muse 串接 FB／IG／Threads，不用等 Meta 審核。");
   const box=$('db');
-  const add=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;box.append(n);return n};
-  add('h3',"教學步驟");
   for(const line of [
-   "步驟 1｜下載 Muse，填推薦碼：下載 Muse App 註冊後，48 小時內到「設定」兌換推薦碼 QRI58J（雙方代幣以 App 顯示為準）。已經註冊過 Muse 的跳過這步，直接到步驟 2；超過 48 小時不能兌換也不影響使用。",
-   "步驟 2｜在 Muse 串接你的社群：在你自己的 Muse 裡串接 Facebook、Instagram、Threads。授權前先確認目前登入的是你要綁定的帳號，不要綁錯帳號。",
-   "步驟 3｜貼設定指令，設定海巡：複製下方指令貼給你的 Muse，把括號裡換成你的帳號、關鍵字和連結。Muse 會依你設定的時間海巡，把留言分成要回的、問價想買的、垃圾訊息，關鍵字命中時草擬回覆，你確認後才送出。",
-   "步驟 4｜回軍火庫建規則：點「立即使用」到會員頁先行流程，用快速模板把關鍵字規則建好。正式全自動版審核通過後，授權即可啟用，規則不用重設。"
-  ])add('p',line);
-  add('h3',"推薦碼");
-  const code=add('p',"QRI58J");
-  const copyCode=document.createElement('button');copyCode.textContent="複製推薦碼";
-  copyCode.onclick=async()=>{try{await navigator.clipboard.writeText("QRI58J");copyCode.textContent="已複製推薦碼"}catch{copyCode.textContent="複製失敗，請手動輸入 QRI58J"}};
-  box.append(copyCode);
-  add('h3',"海巡設定指令（複製貼給你的 Muse）");
-  const cmd=document.createElement('textarea');
-  cmd.value="請幫我設定社群海巡與關鍵字回覆草稿：\n1. 我的帳號：FB 粉專【填粉專名稱】、IG【@你的帳號】、Threads【@你的帳號】（沒用的刪掉）。\n2. 海巡時間：每天 07:00、13:00、21:00（Asia/Taipei），檢查新留言、提及和私訊。\n3. 分類整理：要回的、問價想買的、垃圾／騷擾訊息，每則附人名、平台和原文重點。\n4. 關鍵字規則：有人留言【關鍵字，例如：免費】，就草擬回覆【回覆文案＋連結】；有人問價格，就草擬【價格說明】。\n5. 所有回覆和私訊先給我看草稿，我確認後才送出，不要自動送出。\n6. 不要編造價格、庫存或交期；不確定的標記需要我確認。垃圾訊息只建議隱藏或忽略，不要直接刪除。";
-  cmd.rows=10;cmd.readOnly=true;cmd.style.width="100%";box.append(cmd);
-  const copyCmd=document.createElement('button');copyCmd.textContent="複製設定指令";
-  copyCmd.onclick=async()=>{try{await navigator.clipboard.writeText(cmd.value);copyCmd.textContent="已複製設定指令"}catch{cmd.select();copyCmd.textContent="複製失敗，請長按全選複製"}};
-  box.append(copyCmd);
-  add('h3',"功能不夠用？技能版");
-  add('p',"如果 Muse 基本功能不夠用，可以再下載技能版（進階自動回覆技能，在本頁「AI 社群關鍵字自動回覆技能 V1.0」卡片下載 ZIP，限有效 VIP 會員）。之後技能會與 Muse 結合，你已設定的關鍵字規則不用重設。");
-  add('p',"包含於每月 NT$60 VIP 方案；點「立即使用」會先驗證 VIP 資格，再前往會員頁先行流程。");
+   "Muse 會海巡分類、草擬回覆，你確認後才送出（半自動先行版）。",
+   "正式全自動版審核通過後升級，關鍵字規則不用重設。",
+   "功能不夠用，可再下載技能版。",
+   "點「立即使用」看完整設定流程。"
+  ]){const n=document.createElement('p');n.textContent=line;box.append(n);}
   const go=document.createElement('button');go.textContent="立即使用，前往先行流程";go.onclick=openCloudSocial;box.append(go);
  };
  action.textContent="立即使用";
