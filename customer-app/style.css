@@ -12,3 +12,5 @@
 .ob-step2-done{margin-top:18px;border-top:1px dashed #cbd5e1;padding-top:14px}
 .ob-backlink{margin-top:14px;border-top:1px dashed #cbd5e1;padding-top:12px}
 .ob-backlink .ob-copy{width:100%}
+
+.demo-flow{display:grid;gap:10px;margin:12px 0}.demo-card{border:1px solid #cbd5e1;border-radius:12px;padding:14px}.demo-card p{margin:6px 0 0;color:#334155}.demo-rules{margin:0 0 14px;padding-left:20px;color:#334155}.demo-cta{border:2px solid #172d46;border-radius:12px;padding:16px;margin-top:16px}.demo-cta p{color:#334155}.demo-download{display:block;text-align:center;background:#172d46;color:white;padding:14px;border-radius:10px;text-decoration:none;font-weight:700}

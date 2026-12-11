@@ -1,9 +1,7 @@
 import {createClient} from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm";
 import {mountAdmin} from "./admin.mjs?v=20261203-v08";
 import {login,loadMembership,membership} from "./member.mjs";
-import {listAccounts,listRules,saveRule,manageRule} from "./post-rules.mjs?v=rules-2";
-// 模板設定（第一層，零 AI token）：選模板、填欄位、預覽、確認後
-// 沿用既有 saveRule 寫入 app_post_rules，不新增資料表、不改後端。
+// 回覆模板定義：先行流程步驟 2 產生設定指令用。
 
 const TEMPLATES = [
   {
@@ -58,213 +56,6 @@ const el = (tag, text, cls) => {
   return n;
 };
 
-// mountTemplates(client, { saveRule, onSaved, status })
-// 回傳 update(accounts)：登入狀態或帳號清單改變時呼叫。
-function mountTemplates(client, { saveRule, onSaved, status }) {
-  const root = document.getElementById("templates");
-  if (!root) return () => {};
-  root.replaceChildren();
-
-  root.append(el("h2", "② 快速模板設定"));
-  root.append(el("p", "選一個模板，填關鍵字和連結，確認預覽後就會自動建立規則，不用自己想文案。", "tpl-hint"));
-  root.append(el("p",
-    "規則可以先建好：①社群帳號授權完成後就會自動生效，不用重設。"
-    + "每個會員只會看到自己連結的帳號與規則，不會看到別人的。",
-    "tpl-hint"));
-
-  const cards = el("div", null, "tpl-cards");
-  const form = el("form", null, "tpl-form");
-  form.hidden = true;
-  root.append(cards, form);
-
-  let current = null;
-  let accounts = [];
-  let postRequest = 0;
-
-  // --- 表單欄位 ---
-  const accountLabel = el("label", "社群帳號");
-  const accountSel = el("select");
-  accountSel.required = true;
-  accountLabel.append(accountSel);
-
-  const postLabel = el("label", "選擇貼文");
-  const postSel = el("select");
-  postSel.required = true;
-  postSel.disabled = true;
-  postSel.append(new Option("請先讀取貼文", ""));
-  postLabel.append(postSel);
-
-  const loadBtn = el("button", "讀取最新貼文");
-  loadBtn.type = "button";
-  const postStatus = el("p", null, "tpl-status");
-  postStatus.setAttribute("role", "status");
-
-  const keywordLabel = el("label", "關鍵字（粉絲留言包含這個詞就會觸發）");
-  const keywordInput = el("input");
-  keywordInput.required = true;
-  keywordInput.maxLength = 100;
-  keywordLabel.append(keywordInput);
-
-  const fieldsBox = el("div", null, "tpl-fields");
-
-  const replyLabel = el("label", "自動回覆內容（可修改）");
-  const replyInput = el("textarea");
-  replyInput.required = true;
-  replyInput.maxLength = 2000;
-  replyLabel.append(replyInput);
-
-  const enabledLabel = el("label", null, "tpl-enabled");
-  const enabledInput = el("input");
-  enabledInput.type = "checkbox";
-  enabledInput.checked = true;
-  enabledLabel.append(enabledInput, document.createTextNode("建立後立即啟用"));
-
-  const preview = el("div", null, "tpl-preview");
-  const previewTitle = el("strong", "預覽：粉絲留言後會收到");
-  const previewBody = el("p");
-  preview.append(previewTitle, previewBody);
-
-  const submitBtn = el("button", "確認建立規則", "tpl-submit");
-  submitBtn.type = "submit";
-  submitBtn.disabled = true;
-
-  form.append(accountLabel, postLabel, loadBtn, postStatus, keywordLabel,
-    fieldsBox, replyLabel, enabledLabel, preview, submitBtn);
-
-  const fieldInputs = new Map();
-
-  function values() {
-    const v = {};
-    for (const [key, input] of fieldInputs) v[key] = input.value.trim();
-    return v;
-  }
-
-  function refreshPreview() {
-    if (!current) return;
-    const v = values();
-    // 使用者手動改過回覆內容後，不再自動覆蓋
-    if (!replyInput.dataset.edited) replyInput.value = current.reply(v);
-    previewBody.textContent = replyInput.value || "（填好欄位後會顯示預覽）";
-    const fieldsOk = current.fields.every(f => !f.required || v[f.key]);
-    submitBtn.disabled = !(accountSel.value && postSel.value &&
-      keywordInput.value.trim() && replyInput.value.trim() && fieldsOk);
-  }
-
-  function resetPosts() {
-    postRequest++;
-    postSel.replaceChildren(new Option("請先讀取貼文", ""));
-    postSel.disabled = true;
-    postStatus.textContent = "";
-    refreshPreview();
-  }
-
-  function selectTemplate(tpl) {
-    current = tpl;
-    for (const card of cards.children)
-      card.classList.toggle("tpl-selected", card.dataset.id === tpl.id);
-    keywordInput.placeholder = tpl.keywordPlaceholder;
-    if (!keywordInput.value.trim())
-      keywordInput.value = tpl.keywordPlaceholder.replace("例如：", "");
-    fieldInputs.clear();
-    fieldsBox.replaceChildren(...tpl.fields.map(f => {
-      const label = el("label", f.label);
-      const input = el("input");
-      input.placeholder = f.placeholder;
-      input.required = f.required;
-      input.maxLength = 500;
-      input.oninput = refreshPreview;
-      fieldInputs.set(f.key, input);
-      label.append(input);
-      return label;
-    }));
-    delete replyInput.dataset.edited;
-    form.hidden = false;
-    refreshPreview();
-    form.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }
-
-  for (const tpl of TEMPLATES) {
-    const card = el("button", null, "tpl-card");
-    card.type = "button";
-    card.dataset.id = tpl.id;
-    card.append(el("strong", tpl.name), el("span", tpl.desc));
-    card.onclick = () => selectTemplate(tpl);
-    cards.append(card);
-  }
-
-  accountSel.onchange = resetPosts;
-  postSel.onchange = refreshPreview;
-  keywordInput.oninput = refreshPreview;
-  replyInput.oninput = () => { replyInput.dataset.edited = "1"; refreshPreview(); };
-
-  loadBtn.onclick = async () => {
-    resetPosts();
-    const seq = postRequest;
-    const account = accountSel.value;
-    if (!account) return;
-    postStatus.textContent = "讀取中…";
-    try {
-      const { data, error } = await client.auth.getSession();
-      if (error || !data.session) throw Error("login");
-      const a = JSON.parse(account);
-      const r = await fetch(
-        "https://kxwqhuaiplclueehyxdz.supabase.co/functions/v1/social-posts",
-        {
-          method: "POST",
-          headers: {
-            Authorization: "Bearer " + data.session.access_token,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ platform: a.platform, account_id: a.account_id }),
-        });
-      const body = await r.json();
-      if (seq !== postRequest || account !== accountSel.value) return;
-      if (!r.ok || !Array.isArray(body.posts)) throw Error(body.error || ("http_" + r.status));
-      postSel.replaceChildren(
-        new Option("請選擇貼文", ""),
-        ...body.posts.map(p => new Option(
-          (p.time || "").slice(0, 10) + " " + (p.text || "無文字貼文") + " / " + p.id,
-          p.id)));
-      postSel.disabled = !body.posts.length;
-      postStatus.textContent = "已取得 " + body.posts.length + " 則貼文" +
-        (body.has_more ? "（僅顯示最新一頁）" : "");
-    } catch (e) {
-      if (seq === postRequest)
-        postStatus.textContent = "讀取貼文失敗（" + (e.message || "unknown") + "）。請先到①重新連結這個社群帳號再試；若仍失敗，把這行錯誤訊息截圖給管理員。";
-    }
-    refreshPreview();
-  };
-
-  form.onsubmit = async e => {
-    e.preventDefault();
-    if (!current) return;
-    submitBtn.disabled = true;
-    try {
-      await saveRule(client, {
-        ...JSON.parse(accountSel.value),
-        post_id: postSel.value,
-        keyword: keywordInput.value,
-        reply: replyInput.value,
-        enabled: enabledInput.checked,
-      });
-      status(`「${current.name}」規則已建立`);
-      if (onSaved) await onSaved();
-    } catch {
-      status("規則建立失敗，請確認登入、會員資格及欄位內容。");
-    } finally {
-      refreshPreview();
-    }
-  };
-
-  return function update(nextAccounts) {
-    accounts = nextAccounts || [];
-    accountSel.replaceChildren(...accounts.map(a =>
-      new Option(({facebook:"Facebook 粉絲專頁",instagram:"Instagram",threads:"Threads"}[a.platform]||a.platform)+"（已連結）", JSON.stringify(a))));
-    loadBtn.disabled = !accounts.length;
-    resetPosts();
-  };
-}
-
 // 雲端回覆先行流程：正式全自動系統 Meta 審核期間，客人先用自己的
 // Muse 串接自己的社群（半自動：Muse 草擬、客人確認送出），之後
 // 回到軍火庫用快速模板建立規則，審核通過搬家時規則不用重設。
@@ -301,7 +92,7 @@ function mountMuseOnboarding() {
   root.append(el("p",
     "正式全自動系統還在 Meta 審核中，先不用等：用你自己的 Muse 串接你的 FB／IG／Threads，"
     + "留言進來 Muse 會先分類、草擬回覆，你確認後再送出（半自動先行版，不是全自動）。"
-    + "串好之後回到這裡，用下方快速模板完成你的關鍵字回覆設定；審核通過搬到全自動時，規則不用重設。",
+    + "串好之後回到這裡看功能示範；想要完整功能，下載技能版交給你的 Muse 幫你設定。",
     "tpl-hint"));
 
   // --- 步驟 1：下載 Muse + 推薦碼，或已註冊直接跳步驟 2 ---
@@ -406,32 +197,6 @@ function mountMuseOnboarding() {
   form.append(tplLabel, kwLabel, fieldsBox, patrolLabel, cmdLabel, copyCmdBtn);
   step2.append(form);
 
-  // 步驟 2 完成後銜接到①社群帳號授權：兩邊授權各自獨立，誠實說明。
-  const step2Done = el("div", null, "ob-step2-done");
-  step2Done.append(el("p",
-    "在 Muse 串好之後，接著到下方「① 社群帳號授權」連結你自己的平台，"
-    + "就能用②快速模板設定你自己的關鍵字。先講清楚兩邊的差別："
-    + "Muse 串接是先行半自動版，留言由 Muse 草擬、你確認後才送出；"
-    + "①社群帳號授權是正式系統的全自動，Meta 審核通過前一般會員授權可能被擋，"
-    + "被擋時先用 Muse 先行版，關鍵字規則照樣先在②模板設定建好，"
-    + "審核通過後完成授權即可啟用、不用重設。"
-    + "Muse 那邊的授權不會轉移到正式系統，正式系統要另外授權一次。",
-    "tpl-hint"));
-  const toConnectBtn = el("button", "前往①社群帳號授權，連結自己的平台 →", "tpl-submit ob-go");
-  toConnectBtn.type = "button";
-  const toConnectHint = el("p", null, "tpl-status");
-  toConnectHint.setAttribute("role", "status");
-  toConnectBtn.onclick = () => {
-    const connect = document.getElementById("connect");
-    if (connect && !connect.hidden) {
-      connect.scrollIntoView({ behavior: "smooth", block: "start" });
-    } else {
-      toConnectHint.textContent = "請先在上方用 LINE 或 Google 登入軍火庫，登入後①社群帳號授權就會出現。";
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  };
-  step2Done.append(toConnectBtn, toConnectHint);
-  step2.append(step2Done);
 
   function currentTpl() {
     return TEMPLATES.find(t => t.id === tplSel.value) || TEMPLATES[0];
@@ -477,11 +242,10 @@ function mountMuseOnboarding() {
 
   // --- 步驟 3：檢查清單 + 回軍火庫完成設定 ---
   const step3 = el("div", null, "ob-step");
-  step3.append(el("h3", "步驟 3　回到軍火庫，完成關鍵字設定"));
+  step3.append(el("h3", "步驟 3　完成確認，看示範與下載技能版"));
   step3.append(el("p",
     "我們沒辦法從這裡檢查你的 Muse 串好了沒，請自己確認後逐項勾選。"
-    + "全部完成後，到下方「② 快速模板設定」建立你的規則（還沒登入的話先用 LINE 或 Google 登入）。"
-    + "正式全自動系統審核通過後會協助你搬家，關鍵字和文案不用重設。"));
+    + "全部完成後，到下方看功能示範；想要完整功能就下載技能版，交給你的 Muse 幫你設定海巡與關鍵字。"));
 
   const checksFor = () => path === "existing"
     ? [
@@ -500,7 +264,7 @@ function mountMuseOnboarding() {
     catch { return {}; }
   })();
   const checkList = el("div", null, "ob-checks");
-  const goBtn = el("button", "前往快速模板設定 →", "tpl-submit ob-go");
+  const goBtn = el("button", "看功能示範與技能版下載 ↓", "tpl-submit ob-go");
   goBtn.type = "button";
   const goHint = el("p", null, "tpl-status");
   goHint.setAttribute("role", "status");
@@ -510,8 +274,8 @@ function mountMuseOnboarding() {
     const all = checks.every(([key]) => saved[key]);
     goBtn.disabled = !all;
     goHint.textContent = all
-      ? "都完成了！到快速模板設定建立你的第一條規則吧。"
-      : `完成上面 ${checks.length} 項勾選後，就能前往快速模板設定。`;
+      ? "都完成了！往下看功能示範，或下載技能版交給 AI 設定。"
+      : `完成上面 ${checks.length} 項勾選後，就能前往示範與技能版下載。`;
     try { localStorage.setItem("muse-onboarding-checks", JSON.stringify(saved)); } catch { /* 隱私模式忽略 */ }
   }
   function renderChecks() {
@@ -527,13 +291,7 @@ function mountMuseOnboarding() {
     refreshChecks();
   }
   goBtn.onclick = () => {
-    const tplSection = document.getElementById("templates");
-    if (tplSection && !tplSection.hidden) {
-      tplSection.scrollIntoView({ behavior: "smooth", block: "start" });
-    } else {
-      goHint.textContent = "請先在上方用 LINE 或 Google 登入軍火庫，登入後快速模板設定就會出現。";
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
+    document.getElementById("demo")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   step3.append(checkList, goBtn, goHint);
   renderStep1();
@@ -541,24 +299,46 @@ function mountMuseOnboarding() {
 
   root.append(step1, step2, step3);
 
-  // ①授權區回連先行步驟 + 誠實說明（只加一次）。
-  const connect = document.getElementById("connect");
-  if (connect && !connect.querySelector(".ob-backlink")) {
-    const backBox = el("div", null, "ob-backlink");
-    backBox.append(el("p",
-      "這裡是正式系統的全自動授權：連結你自己的 FB／IG／Threads 後，"
-      + "②快速模板建好的關鍵字規則就會自動生效，每個會員只會看到自己的帳號與規則。"
-      + "Meta 審核通過前一般會員授權可能被擋，被擋時先用上方 Muse 先行版（草擬回覆、你確認送出），"
-      + "規則先建好，審核通過後回來授權即可啟用、不用重設。"
-      + "Muse 的授權不會轉移到這裡，這裡要另外授權一次。",
-      "tpl-hint"));
-    const backBtn = el("button", "還沒串 Muse？先完成先行步驟 ↑", "ob-copy");
-    backBtn.type = "button";
-    backBtn.onclick = () => root.scrollIntoView({ behavior: "smooth", block: "start" });
-    backBox.append(backBtn);
-    connect.append(backBox);
-  }
 }
+
+// 功能示範 + 技能版下載：靜態示範資料，不是會員真實資料。
+function mountDemo() {
+  const root = document.getElementById("demo");
+  if (!root) return;
+  root.replaceChildren();
+  root.append(el("h2", "功能示範"));
+  root.append(el("p", "以下為功能示範畫面（示範資料），實際使用時由你的 Muse 依你的帳號與關鍵字運作。", "tpl-hint"));
+  const flow = el("div", null, "demo-flow");
+  const card = (title, body) => {
+    const c = el("div", null, "demo-card");
+    c.append(el("strong", title), el("p", body));
+    return c;
+  };
+  flow.append(
+    card("1. 粉絲留言關鍵字", "「想領免費試用，連結在哪？」— 留言包含關鍵字「免費」"),
+    card("2. AI 分類", "海巡分類：問價想買的（優先處理）"),
+    card("3. 草擬回覆", "「太好了！免費試用在這裡領取 👉（你的連結）不用先付費，先用用看！」"),
+    card("4. 你確認後送出", "回覆先給你看，你同意才送出，不會亂回。"));
+  root.append(flow);
+  root.append(el("h3", "關鍵字規則（示範）"));
+  const rules = el("ul", null, "demo-rules");
+  for (const r of ["關鍵字「連結」→ 回覆你的連結", "關鍵字「價格」→ 回覆價格說明", "關鍵字「免費」→ 回覆免費試用連結", "關鍵字「優惠」→ 回覆折扣碼"])
+    rules.append(el("li", r));
+  root.append(rules);
+  root.append(el("h3", "海巡分類結果（示範）"));
+  const patrol = el("ul", null, "demo-rules");
+  for (const r of ["要回的：2 則", "問價想買的：1 則（已草擬回覆）", "垃圾／騷擾：1 則（建議隱藏）"])
+    patrol.append(el("li", r));
+  root.append(patrol);
+  const cta = el("div", null, "demo-cta");
+  cta.append(el("h3", "想要這些功能？下載技能版，交給 AI 幫你設定"));
+  cta.append(el("p", "到 VIP 軍火庫下載「AI 社群關鍵字自動回覆技能」，把技能交給你自己的 Muse，AI 會一步步幫你設定海巡與關鍵字回覆，不用自己摸索。"));
+  const link = el("a", "前往下載技能版 →", "demo-download");
+  link.href = "vip/";
+  cta.append(link);
+  root.append(cta);
+}
+try{mountDemo();}catch(e){console.error("demo",e);}
 try{mountMuseOnboarding();}catch(e){console.error("onboarding",e);}
 
 const $=id=>document.getElementById(id), status=t=>{$("detail").textContent=t;};
@@ -588,16 +368,12 @@ async function handleAuthCallback(){
     recordAuthAttempt();
   }finally{cleanAuthUrl();}
 }
-let updateTemplates=()=>{};try{updateTemplates=mountTemplates(client,{saveRule,status,onSaved:async()=>renderRules(await listRules(client))});}catch(e){console.error("templates",e);}
-const tg=document.createElement("button");tg.type="button";tg.textContent="綁定 Telegram 管理機器人";tg.hidden=true;$("connect").after(tg);
-async function refresh(){tg.hidden=true;if(!client)return status("尚未設定登入服務");
+async function refresh(){if(!client)return status("尚未設定登入服務");
  const {data:sessionData}=await client.auth.getSession().catch(()=>({data:{}}));
  const loggedIn=!!sessionData?.session;
  $("line").hidden=loggedIn;$("logout").hidden=!loggedIn;
  if(authCallbackError){loginStatus.textContent="LINE 登入未完成："+authCallbackError+"。請再試一次；若一直失敗，把這行截圖給管理員。";showLoopBreakerIfNeeded();}
- else if(!loggedIn)showLoopBreakerIfNeeded();$("admin").hidden=true;$("admin").replaceChildren();const row=await loadMembership(client);if(row){try{await mountAdmin(client,$("admin"));}catch(e){console.error("admin",e);}}$("member").textContent=loggedIn&&!row?"已登入，查不到會員資格（請聯絡客服，不要重複登入）":({trial:"免費體驗中",paid:"月租有效",expired:"會員已到期",blocked:"尚未登入或已停用"})[membership(row)]; const expiry=membership(row)==="paid"?row?.paid_until:row?.trial_ends_at; $("days").textContent=["trial","paid"].includes(membership(row))?"剩餘 "+Math.max(0,Math.ceil((Date.parse(expiry)-Date.now())/86400000))+" 天":""; $("patrol").hidden=true;$("patrol").replaceChildren();$("rules").hidden=true;$("templates").hidden=true;updateTemplates([]);$("connect").hidden=true;if(!row||!["trial","paid"].includes(membership(row)))return;$("rules").hidden=false;$("templates").hidden=false;$("connect").hidden=false;tg.hidden=false;const accounts=await listAccounts(client);await resumeSocial(accounts);if(!accounts.length)status("尚未連結社群帳號，請先授權。");$("account").replaceChildren(...accounts.map(a=>new Option(({facebook:"Facebook 粉絲專頁",instagram:"Instagram",threads:"Threads"}[a.platform]||a.platform)+"（已連結）",JSON.stringify(a))));updateTemplates(accounts);resetPosts();$("loadPosts").disabled=!accounts.length;renderRules(await listRules(client));}
-let postRequest=0;
-function resetPosts(){postRequest++;$("post").replaceChildren(new Option("請先讀取貼文",""));$("post").disabled=true;$("save").disabled=true;$("postStatus").textContent="";}
+ else if(!loggedIn)showLoopBreakerIfNeeded();$("admin").hidden=true;$("admin").replaceChildren();const row=await loadMembership(client);if(row){try{await mountAdmin(client,$("admin"));}catch(e){console.error("admin",e);}}$("member").textContent=loggedIn&&!row?"已登入，查不到會員資格（請聯絡客服，不要重複登入）":({trial:"免費體驗中",paid:"月租有效",expired:"會員已到期",blocked:"尚未登入或已停用"})[membership(row)]; const expiry=membership(row)==="paid"?row?.paid_until:row?.trial_ends_at; $("days").textContent=["trial","paid"].includes(membership(row))?"剩餘 "+Math.max(0,Math.ceil((Date.parse(expiry)-Date.now())/86400000))+" 天":""; $("patrol").hidden=true;$("patrol").replaceChildren();}
 const run=fn=>async()=>{try{await fn();}catch{status("操作未完成，請確認登入、會員資格及服務設定。");}};
 const nearStatus=(anchorId,id)=>{let n=document.getElementById(id);if(!n){n=document.createElement("p");n.id=id;n.setAttribute("role","status");n.className="tpl-status";$(anchorId).after(n);}return n;};
 const loginStatus=nearStatus("logout","loginStatus");
@@ -609,40 +385,14 @@ function showLoopBreakerIfNeeded(){
   if(authAttempts().length>=3){$("line").disabled=true;clearAuthBtn.hidden=false;
     loginStatus.textContent="偵測到登入反覆失敗，已先停止跳轉。請按「清除登入狀態並重試」，並全程用同一個外部瀏覽器操作（不要在 LINE 內建瀏覽器）。";}
 }
-const connectStatus=nearStatus("threads","connectStatus");
 for(const [id,p] of [["line","custom:line-oauth"]]){$(id).disabled=!client;$(id).onclick=async()=>{const b=$(id),old=b.textContent;b.disabled=true;b.textContent="正在前往 LINE 登入…";loginStatus.textContent="正在前往 LINE 登入，請稍候…";try{const {data}=await client.auth.getSession();if(data.session){b.disabled=false;b.textContent=old;loginStatus.textContent="已登入，不用重複登入。";await refresh();return;}
 recordAuthAttempt();await login(client,p);}catch(e){b.disabled=false;b.textContent=old;loginStatus.textContent="LINE 登入未完成（"+(e.message||"unknown")+"），請再試一次；若一直失敗，把這行截圖給管理員。";}};}
-$("logout").disabled=!client;$("logout").onclick=run(async()=>{sessionStorage.removeItem("app11-chain");clearAuthAttempts();authCallbackError="";const r=await client.auth.signOut();if(r.error)throw r.error;await refresh();});
-$("rules").onsubmit=e=>{e.preventDefault();void run(async()=>{await saveRule(client,{...JSON.parse($("account").value),post_id:$("post").value,keyword:$("keyword").value,reply:$("reply").value,enabled:$("enabled").checked});await refresh();status("規則已儲存");})();};
-async function authorize(p){const {data,error}=await client.auth.getSession();if(error||!data.session)throw Error("login_required（登入已失效，請先重新登入）");const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),20000);let r;try{r=await fetch("https://kxwqhuaiplclueehyxdz.supabase.co/functions/v1/social-oauth?platform="+p,{method:"POST",headers:{Authorization:"Bearer "+data.session.access_token},signal:ctrl.signal});}catch(e){throw Error(e.name==="AbortError"?"timeout（服務回應太慢，請再試一次）":"network（網路連不上授權服務）");}finally{clearTimeout(timer);}const body=await r.json().catch(()=>({}));if(!r.ok||!body.url)throw Error((body.error||("http_"+r.status))+"（授權服務未回傳連結）");const u=new URL(body.url);if(u.protocol!=="https:"||!["www.facebook.com","www.instagram.com","threads.net"].includes(u.hostname))throw Error("invalid_redirect");location.assign(u.href);}
-for(const p of ["facebook","instagram","threads"]){$(p).onclick=async()=>{const b=$(p),old=b.textContent;if(b.disabled)return;b.disabled=true;b.textContent="正在前往授權…";connectStatus.textContent="正在取得授權連結，請稍候，不要重複點…";try{sessionStorage.removeItem("app11-chain");await authorize(p);}catch(e){b.disabled=false;b.textContent=old;connectStatus.textContent="連結未完成（"+(e.message||"unknown")+"）。請再試一次；若一直失敗，把這行截圖給管理員。";}};}
-const chain=document.createElement("button");chain.type="button";chain.textContent="IG＋Threads 連續授權";$("threads").after(chain);chain.hidden=true;
-const chainStatus=document.createElement("p");chainStatus.setAttribute("role","status");chain.after(chainStatus);chainStatus.hidden=true;
-async function nextSocial(accounts,userId){
- const next=["instagram","threads"].find(p=>!accounts.some(a=>a.platform===p));
- if(!next){sessionStorage.removeItem("app11-chain");chainStatus.textContent="IG 與 Threads 均已有連結紀錄。";return;}
- sessionStorage.setItem("app11-chain",JSON.stringify({userId,platform:next,until:Date.now()+600000}));
- chainStatus.textContent="正在前往 "+next+" 授權…";
- await authorize(next);
-}
-chain.onclick=async()=>{chain.disabled=true;try{const {data,error}=await client.auth.getUser();if(error||!data.user)throw Error("login");await nextSocial(await listAccounts(client),data.user.id);}catch{sessionStorage.removeItem("app11-chain");chainStatus.textContent="授權未完成，請重試或使用個別授權。";}finally{chain.disabled=false;}};
-async function resumeSocial(accounts){
- const result=new URL(location.href).searchParams.get("social");
- if(!result)return;
- const raw=sessionStorage.getItem("app11-chain");sessionStorage.removeItem("app11-chain");
- if(!raw){const u=new URL(location.href);u.searchParams.delete("social");history.replaceState(null,"",u.href);status(result==="connected"?"社群授權成功":"社群授權未完成，請重試。");return;}
- const u=new URL(location.href);u.searchParams.delete("social");history.replaceState(null,"",u.href);
- try{const pending=JSON.parse(raw);const {data,error}=await client.auth.getUser();if(error||data.user?.id!==pending.userId||pending.until<Date.now()||result!=="connected"||!accounts.some(a=>a.platform===pending.platform)){chainStatus.textContent="連續授權已停止，請重新操作。";return;}await nextSocial(accounts,pending.userId);}catch{sessionStorage.removeItem("app11-chain");chainStatus.textContent="連續授權未完成，請重新操作。";}
-}
-
-$("account").onchange=resetPosts;
-$("post").onchange=()=>{$("save").disabled=!$("post").value;};
+$("logout").disabled=!client;$("logout").onclick=run(async()=>{clearAuthAttempts();authCallbackError="";const r=await client.auth.signOut();if(r.error)throw r.error;await refresh();});
+("post").onchange=()=>{$("save").disabled=!$("post").value;};
 $("loadPosts").onclick=async()=>{resetPosts();const seq=postRequest;const account=$("account").value;if(!account)return; $("postStatus").textContent="讀取中…";try{const {data,error}=await client.auth.getSession();if(error||!data.session)throw Error("login");const a=JSON.parse(account);const r=await fetch("https://kxwqhuaiplclueehyxdz.supabase.co/functions/v1/social-posts",{method:"POST",headers:{Authorization:"Bearer "+data.session.access_token,"Content-Type":"application/json"},body:JSON.stringify({platform:a.platform,account_id:a.account_id})});const body=await r.json();if(seq!==postRequest||account!==$("account").value)return;if(!r.ok||!Array.isArray(body.posts))throw Error(body.error||("http_"+r.status));$("post").replaceChildren(new Option("請選擇貼文",""),...body.posts.map(p=>new Option((p.time||"").slice(0,10)+" "+(p.text||"無文字貼文")+" / "+p.id,p.id)));$("post").disabled=!body.posts.length;$("postStatus").textContent="已取得 "+body.posts.length+" 則貼文"+(body.has_more?"（僅顯示最新一頁）":"");}catch(e){if(seq===postRequest)$("postStatus").textContent="讀取貼文失敗（"+(e.message||"unknown")+"）。請先到①重新連結這個社群帳號再試；若仍失敗，把這行錯誤訊息截圖給管理員。";}};
 $("google").disabled=true;
 let refreshTimer=0;
 client.auth.onAuthStateChange(()=>{clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>void run(refresh)(),300);});
 void (async()=>{await handleAuthCallback();await run(refresh)();})();if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});
 
-tg.onclick=run(async()=>{const {data,error}=await client.auth.getSession();if(error||!data.session)throw Error("login");const r=await fetch("https://kxwqhuaiplclueehyxdz.supabase.co/functions/v1/telegram-member?action=link",{method:"POST",headers:{Authorization:"Bearer "+data.session.access_token}});const b=await r.json();if(!r.ok||!b.url)throw Error("binding");const u=new URL(b.url);if(u.protocol!=="https:"||u.hostname!=="t.me"||!/^\/[A-Za-z0-9_]{5,32}$/.test(u.pathname)||! /^[a-f0-9]{48}$/.test(u.searchParams.get("start")||""))throw Error("redirect");location.assign(u.href);});
 
-function renderRules(rows){$("ruleList").replaceChildren(...rows.map(r=>{const li=document.createElement("li");li.className="rule-card";const title=document.createElement("strong");title.textContent=({facebook:"Facebook",instagram:"Instagram",threads:"Threads"})[r.platform]||r.platform;const state=document.createElement("span");state.className=r.enabled?"rule-on":"rule-off";state.textContent=r.enabled?"啟用中":"已暫停";const key=document.createElement("p");key.textContent="關鍵字："+r.keyword;const post=document.createElement("small");post.textContent="貼文："+r.post_id;const reply=document.createElement("p");reply.textContent=r.reply;const actions=document.createElement("div");actions.className="rule-actions";const btn=(label,cls,fn)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.className=cls;b.onclick=async()=>{for(const x of actions.querySelectorAll("button"))x.disabled=true;try{await fn();}catch{status("規則操作失敗，請重試。");}finally{for(const x of actions.querySelectorAll("button"))x.disabled=false;}};return b;};const apply=async(action,value)=>{await manageRule(client,r,action,value);renderRules(await listRules(client));status("規則已更新");};actions.append(btn("修改","rule-edit",async()=>{const v=prompt("修改回覆內容",r.reply);if(v!==null)await apply("edit",v);}),btn(r.enabled?"暫停":"啟用",r.enabled?"rule-pause":"rule-enable",()=>apply("toggle")),btn("刪除","rule-delete",async()=>{if(confirm("確定刪除此規則？"))await apply("delete");}));li.append(title,state,key,post,reply,actions);return li;}));}
