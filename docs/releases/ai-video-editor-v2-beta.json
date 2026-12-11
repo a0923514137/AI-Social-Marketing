@@ -1,0 +1,11 @@
+{
+  "release": "AI 自動剪輯 V2.0 Beta",
+  "candidate": "V2-06",
+  "review_score": 75,
+  "filename": "AI-Video-Editor-V2.0-Beta.zip",
+  "sha256": "02bda7a500ed5ff33f434089b310a36813040005fd94b188a95339db4d4fc239",
+  "bytes": 51238,
+  "delivery": "existing VIP member video-edit route",
+  "rollback_filename": "AI-Video-Editing-V30.zip",
+  "rollback_sha256": "3a194ba15e29b08bbf86ed437fbd2c5c414367f484d40845668e258efe054d4a"
+}
