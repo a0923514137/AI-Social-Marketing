@@ -1,4 +1,4 @@
-import {replyMeta} from "./webhook-delivery.mjs";
+import {replyMeta,privateReplyMeta} from "./webhook-delivery.mjs";
 export function metaReplyProvider(fetcher=fetch){
  return {
  async identity(scope,token){
@@ -18,7 +18,8 @@ export function metaReplyProvider(fetcher=fetch){
  const d=await r.json();
  return r.ok&&!d.error&&d.id===event.comment_id&&typeof d[field]==="string"?d[field]:null;
  },
- reply(scope,event,message,token){return scope.platform==="threads"?replyThreads(scope,event,message,token,fetcher):replyMeta(scope,event,message,token,fetcher);}
+ reply(scope,event,message,token){return scope.platform==="threads"?replyThreads(scope,event,message,token,fetcher):replyMeta(scope,event,message,token,fetcher);},
+ privateReply(scope,event,message,token){return privateReplyMeta(scope,event,message,token,fetcher);}
  };
 }
 
