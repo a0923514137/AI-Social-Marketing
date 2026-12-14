@@ -2,27 +2,52 @@
 <html lang="zh-Hant">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<script>
+// 網址參數版拆分：/app/ 公開教學、/app/?page=member 會員中心、
+// /app/?page=admin 管理員。舊登入回調 ?code=/?error= 沒帶 page 時
+// 視為會員中心完成交換，舊連結不失效。先判頁再載 CSS，避免閃爍。
+(function(){var q=new URLSearchParams(location.search);var p=q.get("page");
+if(p!=="member"&&p!=="admin")p=(q.has("code")||q.has("error"))?"member":"public";
+document.documentElement.dataset.page=p;
+if(p==="admin"){var m=document.createElement("meta");m.name="robots";m.content="noindex,nofollow";document.head.append(m);}})();
+</script>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=page-split-1">
-<title>AI 社群自動化｜公開教學</title>
-<body data-page="public">
+<link rel="stylesheet" href="style.css?v=page-split-2">
+<title>AI 社群自動化</title>
+<body>
 <main>
 <header>AI 社群自動化</header>
-<h1>公開教學</h1>
-<p>新會員免費體驗 30 天</p>
+<div data-view="public"><h1>公開教學</h1></div>
+<div data-view="member"><h1>會員中心</h1></div>
+<div data-view="admin"><h1>管理員</h1></div>
+<p data-view="public member">新會員免費體驗 30 天</p>
 <nav class="page-nav" aria-label="頁面導覽">
-<a href="./" aria-current="page">公開教學</a>
-<a href="member/">會員中心</a>
+<a href="./" data-nav="public">公開教學</a>
+<a href="?page=member" data-nav="member">會員中心</a>
 <a href="vip/">AI 軍火庫</a>
 </nav>
-<section id="museOnboarding"></section>
-<section id="demo"></section>
-<section>
+<section id="museOnboarding" data-view="public"></section>
+<section id="demo" data-view="public"></section>
+<section data-view="public">
 <h2>會員服務</h2>
-<a class="service" href="member/">登入會員中心</a>
+<a class="service" href="?page=member">登入會員中心</a>
+<a class="service" href="https://lin.ee/oFieyYk" target="_blank" rel="noopener noreferrer">聯絡客服</a>
+</section>
+<div data-view="member admin">
+<button id="line">LINE 登入</button>
+<button id="google">Google 登入</button>
+<button id="logout">登出</button>
+</div>
+<section class="member-card" data-view="member"><h2>會員狀態</h2><p id="member"></p><p id="days"></p></section>
+<section id="patrol" data-view="member" hidden></section>
+<section id="admin" data-view="admin" hidden></section>
+<p id="detail" data-view="member admin" role="status"></p>
+<section data-view="member">
+<h2>會員服務</h2>
+<a class="service" href="https://lin.ee/oFieyYk" target="_blank" rel="noopener noreferrer">會員續費</a>
 <a class="service" href="https://lin.ee/oFieyYk" target="_blank" rel="noopener noreferrer">聯絡客服</a>
 </section>
 </main>
-<script type="module" src="app.js?v=page-split-1"></script>
+<script type="module" src="app.js?v=page-split-2"></script>
 </body>
 </html>

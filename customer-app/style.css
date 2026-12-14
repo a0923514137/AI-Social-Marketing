@@ -23,3 +23,5 @@
 .demo-sim{background:#172d46;color:white;border:0;font-weight:700}.demo-clear{background:white;color:#172d46;border:1px solid #cbd5e1}.demo-count{color:#475569}
 
 .page-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.page-nav a{display:block;text-align:center;padding:12px 4px;border:1px solid #cbd5e1;border-radius:10px;background:white;color:#172d46;text-decoration:none;font-weight:700}.page-nav a[aria-current=page]{background:#172d46;color:white;border-color:#172d46}
+
+[data-view]{display:none!important}html[data-page="public"] [data-view~="public"],html[data-page="member"] [data-view~="member"],html[data-page="admin"] [data-view~="admin"]{display:block!important}
