@@ -1,5 +1,5 @@
 import {createClient} from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm";
-import {mountAdmin} from "./admin.mjs?v=admin-reauth-1";
+import {mountAdmin} from "./admin.mjs?v=page-split-1";
 import {login,loadMembership,membership} from "./member.mjs";
 // 回覆模板定義：先行流程步驟 2 產生設定指令用。
 
@@ -365,7 +365,19 @@ function mountDemo() {
 try{mountDemo();}catch(e){console.error("demo",e);}
 try{mountMuseOnboarding();}catch(e){console.error("onboarding",e);}
 
-const $=id=>document.getElementById(id), status=t=>{$("detail").textContent=t;};
+// 頁面拆分：public=公開教學（/app/）、member=會員中心（/app/member/）、
+// admin=管理員（/app/admin/）。舊 /app/ 連結保留為公開教學頁；若舊登入
+// 回調帶著 code/error 落在公開頁，轉交會員中心完成交換，不讓舊連結失效。
+const PAGE=document.body?.dataset.page||"public";
+if(PAGE==="public"){
+  const u=new URL(location.href);
+  if(u.searchParams.has("code")||u.searchParams.has("error")){
+    const target=new URL("member/",u.href);
+    target.search=u.search; target.hash=u.hash;
+    location.replace(target.href);
+  }
+}
+const $=id=>document.getElementById(id), status=t=>{const n=$("detail");if(n)n.textContent=t;};
 const client=createClient("https://kxwqhuaiplclueehyxdz.supabase.co","sb_publishable_iBPK7inIpaSIw71cPB14Ug_AwCxzz8X",{auth:{flowType:"pkce",detectSessionInUrl:false}});
 // LINE 登入回調處理：手動交換 code 才能看見錯誤。detectSessionInUrl 自動交換失敗時
 // 會靜默吞掉錯誤、參數留在網址上，畫面看起來像沒登入，使用者反覆點 LINE 就變迴圈。
@@ -395,26 +407,27 @@ async function handleAuthCallback(){
 async function refresh(){if(!client)return status("尚未設定登入服務");
  const {data:sessionData}=await client.auth.getSession().catch(()=>({data:{}}));
  const loggedIn=!!sessionData?.session;
- $("line").hidden=loggedIn;$("logout").hidden=!loggedIn;
+ if($("line"))$("line").hidden=loggedIn;if($("logout"))$("logout").hidden=!loggedIn;
  if(authCallbackError){loginStatus.textContent="LINE 登入未完成："+authCallbackError+"。請再試一次；若一直失敗，把這行截圖給管理員。";showLoopBreakerIfNeeded();}
- else if(!loggedIn)showLoopBreakerIfNeeded();$("admin").hidden=true;$("admin").replaceChildren();const row=await loadMembership(client);if(row){try{await mountAdmin(client,$("admin"));}catch(e){console.error("admin",e);}}$("member").textContent=loggedIn&&!row?"已登入，查不到會員資格（請聯絡客服，不要重複登入）":({trial:"免費體驗中",paid:"月租有效",expired:"會員已到期",blocked:"尚未登入或已停用"})[membership(row)]; const expiry=membership(row)==="paid"?row?.paid_until:row?.trial_ends_at; $("days").textContent=["trial","paid"].includes(membership(row))?"剩餘 "+Math.max(0,Math.ceil((Date.parse(expiry)-Date.now())/86400000))+" 天":""; $("patrol").hidden=true;$("patrol").replaceChildren();}
+ else if(!loggedIn)showLoopBreakerIfNeeded();if($("admin")){$("admin").hidden=true;$("admin").replaceChildren();}const row=loggedIn?await loadMembership(client):null;if(PAGE==="admin"&&loggedIn&&$("admin")){try{await mountAdmin(client,$("admin"));}catch(e){console.error("admin",e);}}if($("member"))$("member").textContent=loggedIn&&!row?"已登入，查不到會員資格（請聯絡客服，不要重複登入）":({trial:"免費體驗中",paid:"月租有效",expired:"會員已到期",blocked:"尚未登入或已停用"})[membership(row)]; const expiry=membership(row)==="paid"?row?.paid_until:row?.trial_ends_at; if($("days"))$("days").textContent=["trial","paid"].includes(membership(row))?"剩餘 "+Math.max(0,Math.ceil((Date.parse(expiry)-Date.now())/86400000))+" 天":""; if($("patrol")){$("patrol").hidden=true;$("patrol").replaceChildren();}}
 const run=fn=>async()=>{try{await fn();}catch{status("操作未完成，請確認登入、會員資格及服務設定。");}};
 const nearStatus=(anchorId,id)=>{let n=document.getElementById(id);if(!n){n=document.createElement("p");n.id=id;n.setAttribute("role","status");n.className="tpl-status";$(anchorId).after(n);}return n;};
-const loginStatus=nearStatus("logout","loginStatus");
-const clearAuthBtn=document.createElement("button");clearAuthBtn.type="button";clearAuthBtn.textContent="清除登入狀態並重試";clearAuthBtn.hidden=true;loginStatus.after(clearAuthBtn);
+const loginStatus=$("logout")?nearStatus("logout","loginStatus"):document.createElement("p");
+const clearAuthBtn=document.createElement("button");clearAuthBtn.type="button";clearAuthBtn.textContent="清除登入狀態並重試";clearAuthBtn.hidden=true;if($("logout"))loginStatus.after(clearAuthBtn);
 clearAuthBtn.onclick=async()=>{clearAuthBtn.disabled=true;try{await client.auth.signOut({scope:"local"});}catch{}
  try{for(const k of Object.keys(localStorage))if(k.startsWith("sb-"))localStorage.removeItem(k);}catch{}
  clearAuthAttempts();cleanAuthUrl();location.replace(new URL("./",location.href).href);};
 function showLoopBreakerIfNeeded(){
-  if(authAttempts().length>=3){$("line").disabled=true;clearAuthBtn.hidden=false;
+  if(authAttempts().length>=3){if($("line"))$("line").disabled=true;clearAuthBtn.hidden=false;
     loginStatus.textContent="偵測到登入反覆失敗，已先停止跳轉。請按「清除登入狀態並重試」，並全程用同一個外部瀏覽器操作（不要在 LINE 內建瀏覽器）。";}
 }
-for(const [id,p] of [["line","custom:line-oauth"]]){$(id).disabled=!client;$(id).onclick=async()=>{const b=$(id),old=b.textContent;b.disabled=true;b.textContent="正在前往 LINE 登入…";loginStatus.textContent="正在前往 LINE 登入，請稍候…";try{const {data}=await client.auth.getSession();if(data.session){b.disabled=false;b.textContent=old;loginStatus.textContent="已登入，不用重複登入。";await refresh();return;}
+for(const [id,p] of [["line","custom:line-oauth"]]){if(!$(id))continue;$(id).disabled=!client;$(id).onclick=async()=>{const b=$(id),old=b.textContent;b.disabled=true;b.textContent="正在前往 LINE 登入…";loginStatus.textContent="正在前往 LINE 登入，請稍候…";try{const {data}=await client.auth.getSession();if(data.session){b.disabled=false;b.textContent=old;loginStatus.textContent="已登入，不用重複登入。";await refresh();return;}
 recordAuthAttempt();await login(client,p);}catch(e){b.disabled=false;b.textContent=old;loginStatus.textContent="LINE 登入未完成（"+(e.message||"unknown")+"），請再試一次；若一直失敗，把這行截圖給管理員。";}};}
-$("logout").disabled=!client;$("logout").onclick=run(async()=>{clearAuthAttempts();authCallbackError="";const r=await client.auth.signOut();if(r.error)throw r.error;await refresh();});
-$("google").disabled=true;
+if($("logout")){$("logout").disabled=!client;$("logout").onclick=run(async()=>{clearAuthAttempts();authCallbackError="";const r=await client.auth.signOut();if(r.error)throw r.error;await refresh();});}
+if($("google"))$("google").disabled=true;
 let refreshTimer=0;
 client.auth.onAuthStateChange(()=>{clearTimeout(refreshTimer);refreshTimer=setTimeout(()=>void run(refresh)(),300);});
-void (async()=>{await handleAuthCallback();await run(refresh)();})();if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});
+if(PAGE!=="public")void (async()=>{await handleAuthCallback();await run(refresh)();})();
+if("serviceWorker" in navigator)navigator.serviceWorker.register(new URL("./sw.js",import.meta.url)).catch(()=>{});
 
 
