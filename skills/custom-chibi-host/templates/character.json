@@ -1,0 +1,15 @@
+{
+  "character_id": "",
+  "style": "",
+  "anchor_en": "",
+  "approved_master": "",
+  "outfit_master": "",
+  "outfit": "",
+  "canvas": {
+    "width": 1080,
+    "height": 1920,
+    "background": "#00FF00",
+    "top_empty_fraction": 0.4
+  },
+  "approved": false
+}
