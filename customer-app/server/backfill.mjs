@@ -54,24 +54,30 @@ function normalize(scope,postId,c){
   author_username:c.username??c.from?.username??null,
   comment_time:c.created_time??c.timestamp??null,text};
 }
-export function planBackfill(events,{rule,identity,now=new Date()}={}){
+export function planBackfill(events,{rule,identity,now=new Date(),repliedIds}={}){
  const keyword=typeof rule?.keyword==="string"?rule.keyword.trim().toLowerCase():"";
  const scanned=Math.min(events.length,BACKFILL_SCAN_LIMIT);
  const limit=backfillLimit(rule?.platform);
- const candidates=[];let skippedSelf=0,skippedExpired=0,unmatched=0,matched=0;
+ const replied=repliedIds instanceof Set?repliedIds:new Set(repliedIds||[]);
+ const candidates=[];let skippedSelf=0,skippedExpired=0,unmatched=0,matched=0,excludedReplied=0;
  for(const e of events.slice(0,BACKFILL_SCAN_LIMIT)){
   if(e.author_id&&identity?.id&&e.author_id===identity.id){skippedSelf++;continue;}
   if(["instagram","threads"].includes(e.platform)&&identity?.username&&e.author_username?.toLowerCase()===identity.username.toLowerCase()){skippedSelf++;continue;}
   if(!keyword||!e.text.toLowerCase().includes(keyword)){unmatched++;continue;}
   if(!commentWithinExpiry(e.comment_time,now)){skippedExpired++;continue;}
   matched++;
+  // Already in the reply ledger (claimed/sent by live webhook or an
+  // earlier backfill): exclude from preview so re-scans only list the
+  // still-pending comments instead of the same full hit list every time.
+  if(replied.has(e.comment_id)){excludedReplied++;continue;}
   candidates.push(e);
  }
  // All matched hits (up to the 50 scan cap) are listed and confirmed at
  // once. `limit` is the sent cap enforced during execution, not a
  // preview cap; execution reports how many were left unprocessed.
  return {scanned,candidates,skippedSelf,skippedExpired,unmatched,limit,
-  matched,remaining:0,overLimit:Math.max(0,matched-limit)};
+  matched,excludedReplied,pending:candidates.length,remaining:0,
+  overLimit:Math.max(0,candidates.length-limit)};
 }
 // Sequential execution. Only replies actually sent count toward `limit`
 // and incur the delay: skipped (already replied / self / expired) items

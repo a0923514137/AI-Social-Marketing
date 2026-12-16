@@ -80,3 +80,26 @@ test("execute time budget stops and reports remaining",async()=>{
   now:()=>t,processOne:async()=>{t+=600;return "duplicate_or_inactive";}});
  assert.equal(r.stoppedReason,"time_budget");assert.ok(r.remaining>0);
  assert.equal(r.attempted+r.remaining,50);});
+
+test("plan: 40 hits 28 already replied lists only 12 pending",()=>{
+ const events=Array.from({length:40},(_,i)=>ev(String(i),"追"));
+ const repliedIds=Array.from({length:28},(_,i)=>String(i));
+ const plan=planBackfill(events,{rule:{...rule,platform:"threads"},identity,now,repliedIds});
+ assert.equal(plan.matched,40);
+ assert.equal(plan.excludedReplied,28);
+ assert.equal(plan.pending,12);
+ assert.deepEqual(plan.candidates.map(e=>e.comment_id),
+  Array.from({length:12},(_,i)=>String(28+i)));});
+
+test("execute pending-only list clears remainder without reprocessing replied",async()=>{
+ const events=Array.from({length:40},(_,i)=>ev(String(i),"追"));
+ const repliedIds=new Set(Array.from({length:28},(_,i)=>String(i)));
+ const plan=planBackfill(events,{rule:{...rule,platform:"threads"},identity,now,repliedIds});
+ const progress=[];const processed=[];
+ const r=await executeBackfill(plan.candidates,{sleep:async()=>{},limit:20,
+  onProgress:async(p)=>progress.push(p.done),
+  processOne:async(e)=>{processed.push(e.comment_id);return "sent";}});
+ assert.equal(r.attempted,12);assert.equal(r.sent,12);assert.equal(r.skipped,0);
+ assert.equal(r.remaining,0);
+ assert.deepEqual(processed,Array.from({length:12},(_,i)=>String(28+i)));
+ assert.deepEqual(progress,[10]);});
