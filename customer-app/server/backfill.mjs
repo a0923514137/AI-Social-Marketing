@@ -5,13 +5,19 @@ import {commentWithinExpiry} from "./webhook-delivery.mjs";
 // ledger claim inside processComment (already-replied comments are skipped
 // as duplicates at execution time). Preview first, execute only on confirm.
 export const BACKFILL_SCAN_LIMIT=50;
-// Per-batch execute caps by platform. Threads replies cost a container
-// create + status wait + publish each, so 20 in one batch can exceed the
-// Edge Function wall clock; 8 keeps a batch well under it. FB/IG replies
-// are a single POST, 20 is fine. Remainder stays for the next preview run.
+// Per-batch SENT caps by platform (only replies actually sent count).
+// Already-replied comments are skipped fast by the ledger claim and do
+// not consume the cap or the delay, so one preview can list all 50 hits
+// and a mostly-skipped batch finishes in one confirmation. Threads
+// replies cost a container create + status wait + publish each, so 8
+// sent keeps a batch well under the Edge Function wall clock; FB/IG
+// replies are a single POST, 20 sent is fine.
 export const BACKFILL_EXECUTE_LIMITS={threads:8,facebook:20,instagram:20};
 export const BACKFILL_EXECUTE_LIMIT=20;
 export const BACKFILL_DELAY_MS=3000;
+// Total execution time budget, safely under the 150s Edge Function wall
+// clock. Checked before each comment; leftover hits stay for next run.
+export const BACKFILL_TIME_BUDGET_MS=110000;
 export function backfillLimit(platform){return BACKFILL_EXECUTE_LIMITS[platform]??BACKFILL_EXECUTE_LIMIT;}
 
 const FIELDS={
@@ -59,30 +65,43 @@ export function planBackfill(events,{rule,identity,now=new Date()}={}){
   if(!keyword||!e.text.toLowerCase().includes(keyword)){unmatched++;continue;}
   if(!commentWithinExpiry(e.comment_time,now)){skippedExpired++;continue;}
   matched++;
-  if(candidates.length<limit)candidates.push(e);
+  candidates.push(e);
  }
- // remaining = matched beyond this batch; user re-runs preview to continue.
+ // All matched hits (up to the 50 scan cap) are listed and confirmed at
+ // once. `limit` is the sent cap enforced during execution, not a
+ // preview cap; execution reports how many were left unprocessed.
  return {scanned,candidates,skippedSelf,skippedExpired,unmatched,limit,
-  matched,remaining:matched-candidates.length,
-  overLimit:Math.max(0,matched-limit)};
+  matched,remaining:0,overLimit:Math.max(0,matched-limit)};
 }
-// Sequential execution with a fixed delay between replies. One failure never
-// stops the batch; duplicate_or_inactive counts as skipped (already replied).
-export async function executeBackfill(candidates,{processOne,sleep=(ms)=>new Promise(r=>setTimeout(r,ms)),delayMs=BACKFILL_DELAY_MS,limit=BACKFILL_EXECUTE_LIMIT,onProgress}={}){
- const batch=candidates.slice(0,limit);
- const result={attempted:batch.length,sent:0,skipped:0,failed:0};
+// Sequential execution. Only replies actually sent count toward `limit`
+// and incur the delay: skipped (already replied / self / expired) items
+// are fast ledger checks, so a batch of mostly skips runs straight
+// through all 50 hits in one confirmation. Stops when the sent cap or
+// the total time budget is reached; unprocessed hits are reported as
+// `remaining` for the next preview run. One failure never stops the batch.
+export async function executeBackfill(candidates,{processOne,sleep=(ms)=>new Promise(r=>setTimeout(r,ms)),delayMs=BACKFILL_DELAY_MS,limit=BACKFILL_EXECUTE_LIMIT,timeBudgetMs=BACKFILL_TIME_BUDGET_MS,now=Date.now,onProgress}={}){
+ const batch=candidates.slice(0,BACKFILL_SCAN_LIMIT);
+ const start=now();
+ const result={attempted:0,sent:0,skipped:0,failed:0,remaining:0,stoppedReason:null};
  for(let i=0;i<batch.length;i++){
-  if(i>0)await sleep(delayMs);
+  if(result.sent>=limit){result.stoppedReason="sent_limit";break;}
+  if(i>0&&now()-start>=timeBudgetMs){result.stoppedReason="time_budget";break;}
   let status;
   try{status=await processOne(batch[i]);}catch{status="failed";}
+  result.attempted++;
   if(status==="sent")result.sent++;
   else if(["duplicate_or_inactive","self","unmatched","comment_expired_or_unknown","inactive"].includes(status))result.skipped++;
   else result.failed++;
-  // Progress every 5 processed; the caller sends the final summary, so a
-  // progress ping on the very last item would duplicate it.
-  if(onProgress&&(i+1)%5===0&&i+1<batch.length){
-   try{await onProgress({done:i+1,total:batch.length,...result});}catch{}
+  // Progress every 10 processed (skips are fast, so every-5 would spam);
+  // the caller sends the final summary.
+  if(onProgress&&result.attempted%10===0&&result.attempted<batch.length){
+   try{await onProgress({done:result.attempted,total:batch.length,...result});}catch{}
   }
+  // Rate-limit spacing only after an actual send, and only when more
+  // sends may follow.
+  if(status==="sent"&&result.sent<limit&&i+1<batch.length)await sleep(delayMs);
  }
+ result.remaining=batch.length-result.attempted;
+ if(!result.stoppedReason&&result.remaining>0)result.stoppedReason="sent_limit";
  return result;
 }
