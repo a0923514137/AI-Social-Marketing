@@ -87,3 +87,30 @@ test("wizard backfill: preview excludes already replied, lists pending only",asy
  await wizard({...h.deps,text:"確認補掃"});
  assert.equal(h.calls.execute,1);
  assert.match(h.sent.at(-1),/還有剩餘 4 則/);});
+
+test("wizard backfill: hung execute hits watchdog, notifies reason, unlocks",async()=>{
+ const h=harness();const jobs=[];
+ h.deps.backfill.execute=async()=>{await new Promise(()=>{});};
+ h.deps.schedule=(job)=>{jobs.push(job());};
+ await wizard({...h.deps,text:"補掃舊留言"});
+ await wizard({...h.deps,text:"1. Threads｜追｜啟用"});
+ await wizard({...h.deps,text:"確認補掃",jobTimeoutMs:30});
+ await jobs[0];
+ assert.match(h.sent.at(-1),/補掃執行失敗或逾時（原因：backfill_job_timeout）/);
+ await wizard({...h.deps,text:"查看關鍵字"});
+ assert.doesNotMatch(h.sent.at(-1),/補掃中，請稍候/);});
+
+test("wizard backfill: heartbeat throttled, completion shows reasons and stop cause",async()=>{
+ const h=harness();const jobs=[];
+ h.deps.backfill.execute=async(a,r,ids,onProgress)=>{
+  for(let i=0;i<=10;i++)await onProgress({phase:i?"item":"start",done:i,total:25,sent:2,skipped:0,failed:1});
+  return {sent:2,skipped:0,failed:1,remaining:22,stoppedReason:"item_timeout",failureReasons:{item_timeout:1}};};
+ h.deps.schedule=(job)=>{jobs.push(job());};
+ await wizard({...h.deps,text:"補掃舊留言"});
+ await wizard({...h.deps,text:"1. Threads｜追｜啟用"});
+ await wizard({...h.deps,text:"確認補掃",heartbeatMs:60000});
+ await jobs[0];
+ assert.equal(h.sent.filter(m=>/補掃進度/.test(m)).length,1);
+ assert.match(h.sent.at(-1),/失敗原因：item_timeout×1/);
+ assert.match(h.sent.at(-1),/有一則請求逾時/);
+ assert.match(h.sent.at(-1),/剩餘 22 則/);});

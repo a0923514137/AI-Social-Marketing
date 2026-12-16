@@ -21,8 +21,21 @@ const json = (v, status = 200)=>new Response(JSON.stringify(v), {
       'Cache-Control': 'no-store'
     }
   });
+// supabase-js and bare fetch have no timeout: one hung request used to
+// stall the wizard (including the backfill completion message) forever.
+const withTimeout = (work, ms, label = 'request') => {
+  let timer;
+  const task = Promise.resolve().then(()=>typeof work === 'function' ? work() : work);
+  task.catch(()=>{});
+  return Promise.race([
+    task,
+    new Promise((_, reject)=>{
+      timer = setTimeout(()=>reject(Error(label + '_timeout')), ms);
+    })
+  ]).finally(()=>clearTimeout(timer));
+};
 async function rpc(name, args) {
-  const r = await db.rpc(name, args);
+  const r = await withTimeout(()=>db.rpc(name, args), 10000, 'database');
   if (r.error) throw Error('rpc_failed');
   return r.data;
 }
@@ -61,6 +74,8 @@ async function send(actor, text, keyboard = menu) {
     headers: {
       'Content-Type': 'application/json'
     },
+    signal: AbortSignal.timeout(8000),
+    redirect: 'error',
     body: JSON.stringify({
       chat_id: actor,
       text: text.slice(0, 3900),
@@ -104,6 +119,8 @@ Deno.serve(async (req)=>{
     if (new URL(req.url).searchParams.get('action') === 'link') {
       if (!/^[A-Za-z0-9_]{5,32}$/.test(username || '') || !bot || !secret) return json({}, 503);
       const r = await fetch(base + '/auth/v1/user', {
+        signal: AbortSignal.timeout(8000),
+        redirect: 'error',
         headers: {
           apikey: service,
           Authorization: req.headers.get('authorization') || ''
@@ -179,7 +196,7 @@ Deno.serve(async (req)=>{
       // via EdgeRuntime.waitUntil when available; otherwise fire-and-forget
       // (local/test runtimes without the API still run the job).
       schedule: (job)=>{
-        const p = Promise.resolve().then(job).catch(()=>{});
+        const p = Promise.resolve().then(job).catch((e)=>{console.log(JSON.stringify({event:'backfill_job_error',reason:String(e?.message||'error').slice(0,60)}));});
         const rt = globalThis.EdgeRuntime;
         if (rt && typeof rt.waitUntil === 'function') rt.waitUntil(p);
       }

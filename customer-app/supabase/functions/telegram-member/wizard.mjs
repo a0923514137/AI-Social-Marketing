@@ -1,12 +1,18 @@
+// Local copy of server/timeout.mjs withTimeout: wizard stays import-free
+// for the single-file deploy bundle. A hung clear/send must never swallow
+// the completion message or leave the executing lock in place forever.
+const withTimeout=(work,ms,label='request')=>{let timer;const task=Promise.resolve().then(()=>typeof work==='function'?work():work);task.catch(()=>{});return Promise.race([task,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(label+'_timeout')),ms);})]).finally(()=>clearTimeout(timer));};
 const actions={'新增關鍵字':'add','修改回覆':'edit','刪除關鍵字':'delete','啟用自動回覆':'on','暫停自動回覆':'off','補掃舊留言':'backfill'};
 const platforms={Facebook:'facebook',Instagram:'instagram',Threads:'threads'};
 const names={facebook:'Facebook',instagram:'Instagram',threads:'Threads'};
-export async function wizard({actor,text,owner,load,save,clear,latest,manage,backfill,send,schedule}){
+export async function wizard({actor,text,owner,load,save,clear,latest,manage,backfill,send,schedule,jobTimeoutMs=135000,heartbeatMs=15000}){
  const user=await owner(actor);if(!user){await clear(actor);return send('請先綁定有效會員。');}
  const t=text.trim(), back=['取消','返回主選單'];
  const show=(msg,buttons=[])=>send(msg,[...buttons.map(x=>[x]),['取消']]);
  const put=async(s,msg,buttons)=>{await save(actor,{...s,user,expires:Date.now()+600000});return show(msg,buttons);};
- const finish=async(msg)=>{await clear(actor);return send(msg);};
+ const finish=async(msg)=>{try{await withTimeout(()=>clear(actor),8000,'clear');}catch{}
+  try{return await withTimeout(()=>send(msg),8000,'send');}
+  catch{return withTimeout(()=>send(msg),8000,'send');}};
  const label=r=>`${names[r.platform]}｜${r.keyword}｜${r.enabled?'啟用':'暫停'}`;
  const s=await load(actor);
  // Execution lock: a batch is running in the background. Any further input
@@ -40,12 +46,30 @@ export async function wizard({actor,text,owner,load,save,clear,latest,manage,bac
   await save(actor,{...s,user,step:'backfill_executing',expires:Date.now()+600000});
   await send(`補掃中，待補回 ${(s.ids||[]).length} 則，本批最多送出 ${s.sendLimit||(s.ids||[]).length} 則，完成會通知你。`);
   const job=async()=>{
+   // Heartbeat sends are throttled: executeBackfill reports before the
+   // first comment and after every comment, but the user only needs a
+   // sign of life every ~15s, not one message per comment.
+   let lastBeat=0;
+   const beat=async(p)=>{
+    const t=Date.now();
+    if(p.phase!=='start'&&t-lastBeat<heartbeatMs)return;
+    lastBeat=t;
+    await send(`補掃進度：已處理 ${p.done}/${p.total}（成功 ${p.sent}、略過 ${p.skipped}、失敗 ${p.failed}），繼續中。`);
+   };
    try{
-    const r=await backfill.execute(actor,s.rule,s.ids||[],
-     (p)=>send(`補掃進度：已處理 ${p.done}/${p.total}（成功 ${p.sent}、略過 ${p.skipped}、失敗 ${p.failed}），繼續中。`));
-    await finish(`補掃完成：成功 ${r.sent}、略過 ${r.skipped}、失敗 ${r.failed}。${r.remaining?`還有剩餘 ${r.remaining} 則未處理，再按一次補掃舊留言繼續。`:'待補回已全部處理完。'}`);
-   }catch{
-    await finish('補掃執行失敗或逾時，未完成的部分可重新預覽再試，已回覆的不會重複。');
+    // Watchdog: even if some await inside execute hangs despite the
+    // per-request timeouts, the user gets a terminal message and the
+    // lock is released instead of silence. The abandoned work may still
+    // land; the ledger claim prevents duplicate replies on re-run.
+    const r=await withTimeout(()=>backfill.execute(actor,s.rule,s.ids||[],beat),jobTimeoutMs,'backfill_job');
+    const reasons=Object.entries(r.failureReasons||{}).map(([k,v])=>`${k}×${v}`).join('、');
+    const stopped=r.stoppedReason==='item_timeout'?'有一則請求逾時，本批先停，逾時那則可能稍後才送出，重新預覽會自動排除已回覆。'
+     :r.stoppedReason==='time_budget'?'已達本批時間預算，先停在這裡。'
+     :r.stoppedReason==='sent_limit'?'已達本批送出上限。':'';
+    await finish(`補掃完成：成功 ${r.sent}、略過 ${r.skipped}、失敗 ${r.failed}${reasons?`（失敗原因：${reasons}）`:''}。${stopped}${r.remaining?`還有剩餘 ${r.remaining} 則未處理，再按一次補掃舊留言繼續。`:'待補回已全部處理完。'}`);
+   }catch(e){
+    const reason=/^[a-z0-9_]+$/.test(e?.message||'')?`（原因：${e.message}）`:'';
+    await finish(`補掃執行失敗或逾時${reason}，未完成的部分可重新預覽再試，已回覆的不會重複。`);
    }
   };
   if(schedule){schedule(job);return;}

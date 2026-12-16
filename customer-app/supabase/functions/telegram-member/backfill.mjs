@@ -6,15 +6,16 @@ import {fetchPostComments,planBackfill,executeBackfill,backfillLimit} from "../.
 import {processComment} from "../../../server/webhook-delivery.mjs";
 import {metaReplyProvider} from "../../../server/webhook-provider.mjs";
 import {webhookDb} from "../../../server/webhook-db.mjs";
+import {withTimeout,DB_TIMEOUT_MS} from "../../../server/timeout.mjs";
 
 export function telegramBackfill({db,owner,unseal,key,version,fetcher=fetch,sleep}){
- const rpc=async(name,args)=>{const r=await db.rpc(name,args);if(r.error)throw Error("database_error");return r.data;};
+ const rpc=async(name,args)=>{const r=await withTimeout(()=>db.rpc(name,args),DB_TIMEOUT_MS,"database");if(r.error)throw Error("database_error");return r.data;};
  async function context(actor,ruleRef){
   const user=await owner(actor);if(!user)throw Error("unbound");
   if(await rpc("app_active",{p_user:user,p_product:"social_auto"})!==true)throw Error("inactive");
-  const q=await db.from("app_post_rules").select("*")
+  const q=await withTimeout(()=>db.from("app_post_rules").select("*")
    .eq("user_id",user).eq("platform",ruleRef.platform).eq("account_id",ruleRef.account_id)
-   .eq("post_id",ruleRef.post_id).eq("keyword",ruleRef.keyword).eq("enabled",true).maybeSingle();
+   .eq("post_id",ruleRef.post_id).eq("keyword",ruleRef.keyword).eq("enabled",true).maybeSingle(),DB_TIMEOUT_MS,"database");
   if(q.error||!q.data)throw Error("rule_unavailable");
   const rule=q.data;
   const scope={user_id:user,platform:rule.platform,account_id:rule.account_id};
