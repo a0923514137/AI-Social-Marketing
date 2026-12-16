@@ -2,7 +2,7 @@
 // Preview scans past comments without replying; execute re-scans, keeps only
 // the previewed comment ids, then replies sequentially via processComment so
 // ledger claim, DM opt-in and expiry rules stay identical to live webhook.
-import {fetchPostComments,planBackfill,executeBackfill} from "../../../server/backfill.mjs";
+import {fetchPostComments,planBackfill,executeBackfill,backfillLimit} from "../../../server/backfill.mjs";
 import {processComment} from "../../../server/webhook-delivery.mjs";
 import {metaReplyProvider} from "../../../server/webhook-provider.mjs";
 import {webhookDb} from "../../../server/webhook-db.mjs";
@@ -33,13 +33,14 @@ export function telegramBackfill({db,owner,unseal,key,version,fetcher=fetch,slee
    const plan=planBackfill(events,{rule,identity});
    return {...plan,candidates:plan.candidates.map(e=>({comment_id:e.comment_id,author_username:e.author_username,text:e.text.slice(0,60)}))};
   },
-  async execute(actor,ruleRef,commentIds){
+  async execute(actor,ruleRef,commentIds,onProgress){
    const {rule,identity,events}=await context(actor,ruleRef);
    const allowed=new Set(commentIds);
    const plan=planBackfill(events.filter(e=>allowed.has(e.comment_id)),{rule,identity});
    const wdb=webhookDb(db,key);
    const provider=metaReplyProvider(fetcher);
-   return executeBackfill(plan.candidates,{sleep,processOne:(event)=>processComment(event,{db:wdb,provider})});
+   return executeBackfill(plan.candidates,{sleep,limit:backfillLimit(rule.platform),onProgress,
+    processOne:(event)=>processComment(event,{db:wdb,provider})});
   }
  };
 }
