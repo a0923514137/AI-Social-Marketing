@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import { latestPosts } from './posts.mjs';
 import { wizard } from './wizard.mjs';
+import { telegramBackfill } from './backfill.mjs';
 const base = Deno.env.get('SUPABASE_URL'), service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'), bot = Deno.env.get('APP_TELEGRAM_BOT_TOKEN'), secret = Deno.env.get('APP_TELEGRAM_WEBHOOK_SECRET'), username = Deno.env.get('APP_TELEGRAM_BOT_USERNAME');
 const db = createClient(base, service, {
   auth: {
@@ -49,6 +50,9 @@ const menu = [
   [
     '開啟留言通知',
     '關閉留言通知'
+  ],
+  [
+    '補掃舊留言'
   ]
 ];
 async function send(actor, text, keyboard = menu) {
@@ -163,6 +167,13 @@ Deno.serve(async (req)=>{
           p_action: action
         });
       },
+      backfill: telegramBackfill({
+          db,
+          owner,
+          unseal,
+          key: bytes(Deno.env.get('SOCIAL_TOKEN_ENCRYPTION_KEY') || ''),
+          version: Deno.env.get('META_GRAPH_VERSION') || ''
+        }),
       send: (msg, keyboard)=>send(actor, msg, keyboard)
     });
     return json({
