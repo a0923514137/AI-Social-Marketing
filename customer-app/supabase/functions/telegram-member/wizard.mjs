@@ -1,7 +1,7 @@
-const actions={'新增關鍵字':'add','修改回覆':'edit','刪除關鍵字':'delete','啟用自動回覆':'on','暫停自動回覆':'off'};
+const actions={'新增關鍵字':'add','修改回覆':'edit','刪除關鍵字':'delete','啟用自動回覆':'on','暫停自動回覆':'off','補掃舊留言':'backfill'};
 const platforms={Facebook:'facebook',Instagram:'instagram',Threads:'threads'};
 const names={facebook:'Facebook',instagram:'Instagram',threads:'Threads'};
-export async function wizard({actor,text,owner,load,save,clear,latest,manage,send}){
+export async function wizard({actor,text,owner,load,save,clear,latest,manage,backfill,send}){
  const user=await owner(actor);if(!user){await clear(actor);return send('請先綁定有效會員。');}
  const t=text.trim(), back=['取消','返回主選單'];
  const show=(msg,buttons=[])=>send(msg,[...buttons.map(x=>[x]),['取消']]);
@@ -17,9 +17,15 @@ export async function wizard({actor,text,owner,load,save,clear,latest,manage,sen
  return finish('請重新選擇管理功能。');
  }
  if(s.step==='platform'){if(!platforms[t])return show('請選擇平台',Object.keys(platforms));const rows=await latest(actor,platforms[t]);if(!rows.length)return finish('沒有符合條件的文字貼文');return put({...s,step:'post',rows},'請選擇最新貼文',rows.map((r,i)=>`${i+1}. ${r.published_at.slice(0,10)}｜${r.text}`));}
- if(['post','rule'].includes(s.step)){const n=Number(/^([1-9]\d*)\./.exec(t)?.[1])-1;const r=s.rows[n];if(!r)return show('請重新選擇編號或取消');const rule={platform:r.platform,account_id:r.account_id,post_id:r.post_id,keyword:r.keyword};if(s.step==='post')return put({...s,rows:undefined,rule,step:'keyword'},'請輸入關鍵字');if(s.action==='edit')return put({...s,rows:undefined,rule,step:'reply'},'請輸入新回覆');return put({...s,rows:undefined,rule,step:'confirm'},`確認${s.action==='delete'?'刪除':s.action==='on'?'啟用':'暫停'}：${r.keyword}？`,['確認']);}
+ if(['post','rule'].includes(s.step)){const n=Number(/^([1-9]\d*)\./.exec(t)?.[1])-1;const r=s.rows[n];if(!r)return show('請重新選擇編號或取消');const rule={platform:r.platform,account_id:r.account_id,post_id:r.post_id,keyword:r.keyword};if(s.step==='post')return put({...s,rows:undefined,rule,step:'keyword'},'請輸入關鍵字');if(s.action==='edit')return put({...s,rows:undefined,rule,step:'reply'},'請輸入新回覆');
+ if(s.action==='backfill'){if(!r.enabled)return finish('這條規則目前暫停，請先啟用再補掃。');let plan;try{plan=await backfill.preview(actor,rule);}catch{return finish('補掃預覽失敗，請確認社群授權後再試。');}
+  if(!plan.candidates.length)return finish(`掃描 ${plan.scanned} 則留言，沒有需要補回的。`);
+  const lines=plan.candidates.map((c,i)=>`${i+1}. ${c.author_username||'粉絲'}：${c.text}`).join('\n');
+  return put({...s,rows:undefined,rule,step:'backfill_confirm',ids:plan.candidates.map(c=>c.comment_id)},`掃描 ${plan.scanned} 則，命中 ${plan.candidates.length} 則待補回（已回覆過的會自動略過）：\n${lines}\n確認後逐則回覆，每則間隔數秒。`,['確認補掃']);}
+ return put({...s,rows:undefined,rule,step:'confirm'},`確認${s.action==='delete'?'刪除':s.action==='on'?'啟用':'暫停'}：${r.keyword}？`,['確認']);}
  if(s.step==='keyword'){if(!t||Array.from(t).length>100)return show('關鍵字須為1至100字');return put({...s,rule:{...s.rule,keyword:t},step:'reply'},'請輸入回覆內容');}
  if(s.step==='reply'){if(!t||Array.from(t).length>500)return show('回覆須為1至500字');return put({...s,rule:{...s.rule,reply:t},step:'confirm'},`關鍵字：${s.rule.keyword}\n回覆：${t}`, [s.action==='add'?'儲存並啟用':'確認']);}
+ if(s.step==='backfill_confirm'){if(t!=='確認補掃')return show('請確認或取消',['確認補掃']);let r;try{r=await backfill.execute(actor,s.rule,s.ids||[]);}catch{return finish('補掃執行失敗，未完成的部分可重新預覽再試。');}return finish(`補掃完成：成功 ${r.sent}、略過 ${r.skipped}、失敗 ${r.failed}。`);}
  if(s.step==='confirm'){if(t!==(s.action==='add'?'儲存並啟用':'確認'))return show('請確認或取消',[s.action==='add'?'儲存並啟用':'確認']);const r=await manage(actor,s.action==='add'?'add_enabled':s.action,s.rule);if(!r.ok)return finish('未變更，請確認規則是否重複或過期。');return finish('設定已更新');}
  return finish('請重新選擇功能。');
 }
