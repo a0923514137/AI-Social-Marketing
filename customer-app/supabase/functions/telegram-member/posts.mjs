@@ -1,11 +1,12 @@
 // Internal only: call after authenticating Telegram webhook and private chat.
+import {withTimeout,DB_TIMEOUT_MS} from '../../../server/timeout.mjs';
 export async function latestPosts({db,telegramId,platform,owner,unseal,key,version,fetcher=fetch}) {
  if (!['facebook','instagram','threads'].includes(platform)) throw Error('invalid_platform');
  const user=await owner(telegramId);
  if(!user) throw Error('unbound');
- const rpc=async(name,args)=>{const r=await db.rpc(name,args);if(r.error)throw Error('database_error');return r.data;};
+ const rpc=async(name,args)=>{const r=await withTimeout(()=>db.rpc(name,args),DB_TIMEOUT_MS,'database');if(r.error)throw Error('database_error');return r.data;};
  if(await rpc('app_active',{p_user:user,p_product:'social_auto'})!==true)throw Error('inactive');
- const a=await db.from('app_social_accounts').select('account_id').eq('user_id',user).eq('platform',platform);
+ const a=await withTimeout(()=>db.from('app_social_accounts').select('account_id').eq('user_id',user).eq('platform',platform),DB_TIMEOUT_MS,'database');
  if(a.error)throw Error('account_read_failed');
  const all=[];
  for(const {account_id} of a.data??[]){

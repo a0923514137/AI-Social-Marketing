@@ -50,7 +50,7 @@ test("execute: sequential delay, duplicate skipped, failure does not stop",async
   processOne:async(e)=>{order.push(e.comment_id);const s=statuses[e.comment_id];if(s instanceof Error)throw s;return s;}});
  assert.deepEqual(order,["1","2","3","4"]);
  assert.deepEqual(sleeps,[3000]);
- assert.deepEqual(r,{attempted:4,sent:2,skipped:1,failed:1,remaining:0,stoppedReason:null});});
+ assert.deepEqual(r,{attempted:4,sent:2,skipped:1,failed:1,remaining:0,stoppedReason:null,failureReasons:{boom:1},lastError:"boom"});});
 
 test("execute sent cap enforced even if caller passes more",async()=>{
  let n=0;const many=Array.from({length:30},(_,i)=>ev(String(i),"追"));
@@ -64,7 +64,9 @@ test("execute threads sent limit 8 stops, remaining reported",async()=>{
  const r=await executeBackfill(many,{sleep:async()=>{},limit:8,
   onProgress:async(p)=>progress.push(p),processOne:async()=>"sent"});
  assert.equal(r.attempted,8);assert.equal(r.sent,8);assert.equal(r.remaining,12);
- assert.deepEqual(progress,[]);});
+ // Heartbeat before first comment and after every comment.
+ assert.deepEqual(progress.map(p=>p.done),[0,1,2,3,4,5,6,7,8]);
+ assert.equal(progress[0].phase,"start");});
 test("execute 50 hits mostly skipped runs through in one batch, no delay for skips",async()=>{
  const sleeps=[];const progress=[];
  const many=Array.from({length:50},(_,i)=>ev(String(i),"追"));
@@ -73,7 +75,7 @@ test("execute 50 hits mostly skipped runs through in one batch, no delay for ski
   processOne:async(e)=>Number(e.comment_id)<42?"duplicate_or_inactive":"sent"});
  assert.equal(r.attempted,50);assert.equal(r.skipped,42);assert.equal(r.sent,8);
  assert.equal(r.remaining,0);assert.equal(sleeps.length,7);
- assert.deepEqual(progress,[10,20,30,40]);});
+ assert.equal(progress.length,51);assert.equal(progress[0],0);assert.equal(progress.at(-1),50);});
 test("execute time budget stops and reports remaining",async()=>{
  let t=0;const many=Array.from({length:50},(_,i)=>ev(String(i),"追"));
  const r=await executeBackfill(many,{sleep:async()=>{},limit:8,timeBudgetMs:1000,
@@ -102,7 +104,7 @@ test("execute pending-only list clears remainder without reprocessing replied",a
  assert.equal(r.attempted,12);assert.equal(r.sent,12);assert.equal(r.skipped,0);
  assert.equal(r.remaining,0);
  assert.deepEqual(processed,Array.from({length:12},(_,i)=>String(28+i)));
- assert.deepEqual(progress,[10]);});
+ assert.equal(progress.length,13);assert.equal(progress.at(-1),12);});
 
 test("default send delay is 1s",async()=>{
  const {BACKFILL_DELAY_MS}=await import("./backfill.mjs");
@@ -110,3 +112,29 @@ test("default send delay is 1s",async()=>{
  const sleeps=[];
  await executeBackfill([ev("1","追"),ev("2","追")],{sleep:async(ms)=>sleeps.push(ms),processOne:async()=>"sent"});
  assert.deepEqual(sleeps,[1000]);});
+
+test("execute hung comment times out, stops batch, reports reason",async()=>{
+ const progress=[];
+ const many=Array.from({length:25},(_,i)=>ev(String(i),"追"));
+ const r=await executeBackfill(many,{sleep:async()=>{},limit:8,itemTimeoutMs:30,
+  onProgress:async(p)=>progress.push(p),
+  processOne:async(e)=>{if(e.comment_id==="2")await new Promise(()=>{});return "sent";}});
+ assert.equal(r.sent,2);assert.equal(r.failed,1);assert.equal(r.attempted,3);
+ assert.equal(r.remaining,22);assert.equal(r.stoppedReason,"item_timeout");
+ assert.deepEqual(r.failureReasons,{item_timeout:1});assert.equal(r.lastError,"item_timeout");
+ assert.equal(progress[0].phase,"start");assert.equal(progress.at(-1).done,3);});
+
+test("execute hung progress send cannot stall batch",async()=>{
+ const r=await executeBackfill([ev("1","追"),ev("2","追")],{sleep:async()=>{},
+  progressTimeoutMs:20,onProgress:async()=>{await new Promise(()=>{});},
+  processOne:async()=>"sent"});
+ assert.equal(r.sent,2);assert.equal(r.remaining,0);});
+
+test("execute failure reasons counted by status and error code",async()=>{
+ const statuses={"1":"uncertain","2":new Error("database_timeout"),"3":"failed"};
+ const r=await executeBackfill([ev("1","追"),ev("2","追"),ev("3","追")],{sleep:async()=>{},
+  processOne:async(e)=>{const s=statuses[e.comment_id];if(s instanceof Error)throw s;return s;}});
+ // A *_timeout failure stops the batch: the connection may be wedged.
+ assert.equal(r.failed,2);assert.equal(r.remaining,1);
+ assert.equal(r.stoppedReason,"item_timeout");
+ assert.deepEqual(r.failureReasons,{uncertain:1,database_timeout:1});});
