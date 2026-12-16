@@ -34,3 +34,27 @@ test("duplicate DM claim does not resend",async()=>{
  const h=harness({claimDm:false});await processComment(h.event,{db:h.db,provider:h.provider});assert.equal(h.calls.dm,0);});
 test("Threads never calls DM",async()=>{
  const h=harness({platform:"threads"});await processComment(h.event,{db:h.db,provider:h.provider});assert.equal(h.calls.dm,0);});
+
+test("prepared batch context skips per-comment lookups, claim still runs",async()=>{
+ const h=harness();let lookups=0,claims=0;
+ const boom=async()=>{lookups++;throw Error("should not be called");};
+ h.db.owner=boom;h.db.active=boom;h.db.token=boom;h.db.rules=boom;
+ h.provider.identity=boom;h.provider.commentTime=boom;
+ const origClaim=h.db.claim;h.db.claim=async(...a)=>{claims++;return origClaim(...a);};
+ const rule={user_id:"u",platform:"facebook",account_id:"111",post_id:"111_222",keyword:"AI",reply:"pub",enabled:true,dm_enabled:true,dm_message:"dm link"};
+ const prepared={scope:{user_id:"u",platform:"facebook",account_id:"111"},token:"tok",identity:{id:"111",username:"me"},rule};
+ const event={...h.event,comment_time:new Date().toISOString()};
+ assert.equal(await processComment(event,{db:h.db,provider:h.provider,prepared}),"sent");
+ assert.equal(lookups,0);assert.equal(claims,1);assert.equal(h.calls.dm,1);});
+test("threads container poll starts at 0.5s with short early intervals",async()=>{
+ const {replyThreads,THREADS_CONTAINER_POLL_MS}=await import("./webhook-provider.mjs");
+ assert.deepEqual(THREADS_CONTAINER_POLL_MS,[500,1000,2000,4000,8000,15000]);
+ const sleeps=[];let checks=0;
+ const fetcher=async(url)=>{
+  const u=String(url);
+  if(u.includes("me/threads_publish"))return {ok:true,status:200,json:async()=>({id:"999"})};
+  if(u.includes("me/threads"))return {ok:true,status:200,json:async()=>({id:"555"})};
+  checks++;return {ok:true,status:200,json:async()=>({status:checks<2?"IN_PROGRESS":"FINISHED"})};};
+ const r=await replyThreads({platform:"threads",account_id:"111"},
+  {comment_id:"333"},"hi","tok",fetcher,async(ms)=>sleeps.push(ms));
+ assert.equal(r.status,"sent");assert.deepEqual(sleeps,[500,1000]);});

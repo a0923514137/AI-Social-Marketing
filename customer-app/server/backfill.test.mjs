@@ -103,3 +103,10 @@ test("execute pending-only list clears remainder without reprocessing replied",a
  assert.equal(r.remaining,0);
  assert.deepEqual(processed,Array.from({length:12},(_,i)=>String(28+i)));
  assert.deepEqual(progress,[10]);});
+
+test("default send delay is 1s",async()=>{
+ const {BACKFILL_DELAY_MS}=await import("./backfill.mjs");
+ assert.equal(BACKFILL_DELAY_MS,1000);
+ const sleeps=[];
+ await executeBackfill([ev("1","追"),ev("2","追")],{sleep:async(ms)=>sleeps.push(ms),processOne:async()=>"sent"});
+ assert.deepEqual(sleeps,[1000]);});
