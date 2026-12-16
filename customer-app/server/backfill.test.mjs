@@ -24,22 +24,23 @@ test("fetch FB comments fields and nested drop",async()=>{
  const rows=await fetchPostComments({platform:"facebook",account_id:"111"},"111_222","tok",{fetcher});
  assert.equal(rows.length,1);assert.equal(rows[0].author_id,"999");});
 
-test("plan: keyword contains, self and expired skipped, threads cap 8 with remaining",()=>{
+test("plan: keyword contains, self and expired skipped, all hits listed, sent cap 8",()=>{
  const events=[ev("1","我追蹤你了"),ev("2","追",{author_username:"me"}),
   ev("3","追",{comment_time:"2026-01-01T00:00:00Z"}),ev("4","路過"),
   ...Array.from({length:30},(_,i)=>ev(String(10+i),"追"))];
  const plan=planBackfill(events,{rule:{...rule,platform:"threads"},identity,now});
- assert.equal(plan.candidates.length,8);
+ assert.equal(plan.candidates.length,31);
  assert.equal(plan.limit,8);
  assert.equal(plan.matched,31);
- assert.equal(plan.remaining,23);
+ assert.equal(plan.remaining,0);
  assert.equal(plan.skippedSelf,1);assert.equal(plan.skippedExpired,1);assert.equal(plan.unmatched,1);});
 
-test("plan: facebook cap 20",()=>{
+test("plan: facebook lists all hits, sent cap 20",()=>{
  const events=Array.from({length:30},(_,i)=>ev(String(i),"追",{platform:"facebook"}));
  const plan=planBackfill(events,{rule:{...rule,platform:"facebook"},identity,now});
- assert.equal(plan.candidates.length,BACKFILL_EXECUTE_LIMIT);
- assert.equal(plan.remaining,10);});
+ assert.equal(plan.candidates.length,30);
+ assert.equal(plan.limit,BACKFILL_EXECUTE_LIMIT);
+ assert.equal(plan.remaining,0);});
 
 test("execute: sequential delay, duplicate skipped, failure does not stop",async()=>{
  const sleeps=[];const order=[];
@@ -48,19 +49,34 @@ test("execute: sequential delay, duplicate skipped, failure does not stop",async
   sleep:async(ms)=>sleeps.push(ms),delayMs:3000,
   processOne:async(e)=>{order.push(e.comment_id);const s=statuses[e.comment_id];if(s instanceof Error)throw s;return s;}});
  assert.deepEqual(order,["1","2","3","4"]);
- assert.deepEqual(sleeps,[3000,3000,3000]);
- assert.deepEqual(r,{attempted:4,sent:2,skipped:1,failed:1});});
+ assert.deepEqual(sleeps,[3000]);
+ assert.deepEqual(r,{attempted:4,sent:2,skipped:1,failed:1,remaining:0,stoppedReason:null});});
 
-test("execute cap enforced even if caller passes more",async()=>{
+test("execute sent cap enforced even if caller passes more",async()=>{
  let n=0;const many=Array.from({length:30},(_,i)=>ev(String(i),"追"));
  const r=await executeBackfill(many,{sleep:async()=>{},processOne:async()=>{n++;return "sent";}});
- assert.equal(n,BACKFILL_EXECUTE_LIMIT);assert.equal(r.sent,BACKFILL_EXECUTE_LIMIT);});
+ assert.equal(n,BACKFILL_EXECUTE_LIMIT);assert.equal(r.sent,BACKFILL_EXECUTE_LIMIT);
+ assert.equal(r.remaining,10);assert.equal(r.stoppedReason,"sent_limit");});
 
-test("execute threads limit 8 and progress every 5",async()=>{
+test("execute threads sent limit 8 stops, remaining reported",async()=>{
  const progress=[];
  const many=Array.from({length:20},(_,i)=>ev(String(i),"追"));
  const r=await executeBackfill(many,{sleep:async()=>{},limit:8,
   onProgress:async(p)=>progress.push(p),processOne:async()=>"sent"});
- assert.equal(r.attempted,8);assert.equal(r.sent,8);
- assert.deepEqual(progress.map(p=>p.done),[5]);
- assert.equal(progress[0].total,8);});
+ assert.equal(r.attempted,8);assert.equal(r.sent,8);assert.equal(r.remaining,12);
+ assert.deepEqual(progress,[]);});
+test("execute 50 hits mostly skipped runs through in one batch, no delay for skips",async()=>{
+ const sleeps=[];const progress=[];
+ const many=Array.from({length:50},(_,i)=>ev(String(i),"追"));
+ const r=await executeBackfill(many,{sleep:async(ms)=>sleeps.push(ms),limit:8,
+  onProgress:async(p)=>progress.push(p.done),
+  processOne:async(e)=>Number(e.comment_id)<42?"duplicate_or_inactive":"sent"});
+ assert.equal(r.attempted,50);assert.equal(r.skipped,42);assert.equal(r.sent,8);
+ assert.equal(r.remaining,0);assert.equal(sleeps.length,7);
+ assert.deepEqual(progress,[10,20,30,40]);});
+test("execute time budget stops and reports remaining",async()=>{
+ let t=0;const many=Array.from({length:50},(_,i)=>ev(String(i),"追"));
+ const r=await executeBackfill(many,{sleep:async()=>{},limit:8,timeBudgetMs:1000,
+  now:()=>t,processOne:async()=>{t+=600;return "duplicate_or_inactive";}});
+ assert.equal(r.stoppedReason,"time_budget");assert.ok(r.remaining>0);
+ assert.equal(r.attempted+r.remaining,50);});

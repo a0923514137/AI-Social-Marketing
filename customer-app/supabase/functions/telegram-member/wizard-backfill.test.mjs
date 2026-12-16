@@ -6,7 +6,7 @@ function harness(){
  const deps={actor:1,owner:async()=>"u",load:async()=>state,
   save:async(a,s)=>{state=s;},clear:async()=>{state=null;},
   latest:async()=>[],manage:async()=> [rule],
-  backfill:{preview:async()=>{calls.preview++;return {scanned:10,candidates:[{comment_id:"9",author_username:"fan",text:"追"}]};},
+  backfill:{preview:async()=>{calls.preview++;return {scanned:10,limit:8,candidates:[{comment_id:"9",author_username:"fan",text:"追"}]};},
    execute:async(a,r,ids)=>{calls.execute++;assert.deepEqual(ids,["9"]);return {sent:1,skipped:0,failed:0};}},
   send:async(msg)=>{sent.push(msg);}};
  return {sent,calls,deps};
@@ -32,7 +32,7 @@ test("wizard backfill: confirm replies started first, runs in background, lock b
  await wizard({...h.deps,text:"1. Threads｜追｜啟用"});
  await wizard({...h.deps,text:"確認補掃"});
  // Started message sent before execution finished; webhook can return.
- assert.ok(h.sent.some(m=>/補掃中，本批 1 則/.test(m)));
+ assert.ok(h.sent.some(m=>/補掃中，命中 1 則/.test(m)));
  assert.equal(jobs.length,1);
  // Repeat confirm while executing: locked, no parallel execute.
  await wizard({...h.deps,text:"確認補掃"});
@@ -42,14 +42,15 @@ test("wizard backfill: confirm replies started first, runs in background, lock b
  assert.ok(h.sent.some(m=>/補掃進度：已處理 5\/8/.test(m)));
  assert.match(h.sent.at(-1),/補掃完成：成功 8/);});
 
-test("wizard backfill: preview shows batch and remaining",async()=>{
+test("wizard backfill: preview lists all hits with sent cap note",async()=>{
  const h=harness();
- h.deps.backfill.preview=async()=>({scanned:49,remaining:12,
-  candidates:Array.from({length:8},(_,i)=>({comment_id:String(i),author_username:"fan"+i,text:"追"}))});
+ h.deps.backfill.preview=async()=>({scanned:49,limit:8,
+  candidates:Array.from({length:40},(_,i)=>({comment_id:String(i),author_username:"fan"+i,text:"追"}))});
  await wizard({...h.deps,text:"補掃舊留言"});
  await wizard({...h.deps,text:"1. Threads｜追｜啟用"});
- assert.match(h.sent.at(-1),/命中 20 則待補回/);
- assert.match(h.sent.at(-1),/本批先補回 8 則，剩餘 12 則/);});
+ assert.match(h.sent.at(-1),/命中 40 則待補回/);
+ assert.match(h.sent.at(-1),/真正送出最多 8 則/);
+ assert.match(h.sent.at(-1),/40\. fan39/);});
 
 test("wizard backfill: execute failure sends failure message and unlocks",async()=>{
  const h=harness();const jobs=[];

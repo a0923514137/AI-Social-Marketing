@@ -31,7 +31,7 @@ export function telegramBackfill({db,owner,unseal,key,version,fetcher=fetch,slee
   async preview(actor,ruleRef){
    const {rule,identity,events}=await context(actor,ruleRef);
    const plan=planBackfill(events,{rule,identity});
-   return {...plan,candidates:plan.candidates.map(e=>({comment_id:e.comment_id,author_username:e.author_username,text:e.text.slice(0,60)}))};
+   return {...plan,candidates:plan.candidates.map(e=>({comment_id:e.comment_id,author_username:e.author_username,text:e.text.slice(0,40)}))};
   },
   async execute(actor,ruleRef,commentIds,onProgress){
    const {rule,identity,events}=await context(actor,ruleRef);
