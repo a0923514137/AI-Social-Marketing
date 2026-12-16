@@ -1,15 +1,20 @@
 const actions={'新增關鍵字':'add','修改回覆':'edit','刪除關鍵字':'delete','啟用自動回覆':'on','暫停自動回覆':'off','補掃舊留言':'backfill'};
 const platforms={Facebook:'facebook',Instagram:'instagram',Threads:'threads'};
 const names={facebook:'Facebook',instagram:'Instagram',threads:'Threads'};
-export async function wizard({actor,text,owner,load,save,clear,latest,manage,backfill,send}){
+export async function wizard({actor,text,owner,load,save,clear,latest,manage,backfill,send,schedule}){
  const user=await owner(actor);if(!user){await clear(actor);return send('請先綁定有效會員。');}
  const t=text.trim(), back=['取消','返回主選單'];
  const show=(msg,buttons=[])=>send(msg,[...buttons.map(x=>[x]),['取消']]);
  const put=async(s,msg,buttons)=>{await save(actor,{...s,user,expires:Date.now()+600000});return show(msg,buttons);};
  const finish=async(msg)=>{await clear(actor);return send(msg);};
- if(back.includes(t))return finish('請選擇管理功能。');
  const label=r=>`${names[r.platform]}｜${r.keyword}｜${r.enabled?'啟用':'暫停'}`;
  const s=await load(actor);
+ // Execution lock: a batch is running in the background. Any further input
+ // (including repeat confirm taps and cancel, which cannot stop the batch)
+ // must not start a parallel batch or clear the lock early.
+ if(s&&s.user===user&&s.expires>=Date.now()&&s.step==='backfill_executing')
+  return send('補掃中，請稍候，完成會通知你。不要重複按確認。');
+ if(back.includes(t))return finish('請選擇管理功能。');
  if(!s||s.user!==user||s.expires<Date.now()){
  if(t==='查看關鍵字'){await clear(actor);const rows=await manage(actor,'list');return send(rows.map(label).join('\n')||'目前沒有關鍵字');}
  if(['開啟留言通知','關閉留言通知'].includes(t)){const r=await manage(actor,t==='開啟留言通知'?'notify_on':'notify_off');return finish(r.ok?'通知設定已更新':'設定失敗');}
@@ -21,11 +26,29 @@ export async function wizard({actor,text,owner,load,save,clear,latest,manage,bac
  if(s.action==='backfill'){if(!r.enabled)return finish('這條規則目前暫停，請先啟用再補掃。');let plan;try{plan=await backfill.preview(actor,rule);}catch{return finish('補掃預覽失敗，請確認社群授權後再試。');}
   if(!plan.candidates.length)return finish(`掃描 ${plan.scanned} 則留言，沒有需要補回的。`);
   const lines=plan.candidates.map((c,i)=>`${i+1}. ${c.author_username||'粉絲'}：${c.text}`).join('\n');
-  return put({...s,rows:undefined,rule,step:'backfill_confirm',ids:plan.candidates.map(c=>c.comment_id)},`掃描 ${plan.scanned} 則，命中 ${plan.candidates.length} 則待補回（已回覆過的會自動略過）：\n${lines}\n確認後逐則回覆，每則間隔數秒。`,['確認補掃']);}
+  const remaining=plan.remaining||0;
+  const batchNote=remaining>0?`本批先補回 ${plan.candidates.length} 則，剩餘 ${remaining} 則完成後再按一次補掃舊留言繼續。`:`本批補回 ${plan.candidates.length} 則。`;
+  return put({...s,rows:undefined,rule,step:'backfill_confirm',ids:plan.candidates.map(c=>c.comment_id)},`掃描 ${plan.scanned} 則，命中 ${plan.candidates.length+remaining} 則待補回（已回覆過的會自動略過）。${batchNote}\n${lines}\n確認後逐則回覆，每則間隔數秒。`,['確認補掃']);}
  return put({...s,rows:undefined,rule,step:'confirm'},`確認${s.action==='delete'?'刪除':s.action==='on'?'啟用':'暫停'}：${r.keyword}？`,['確認']);}
  if(s.step==='keyword'){if(!t||Array.from(t).length>100)return show('關鍵字須為1至100字');return put({...s,rule:{...s.rule,keyword:t},step:'reply'},'請輸入回覆內容');}
  if(s.step==='reply'){if(!t||Array.from(t).length>500)return show('回覆須為1至500字');return put({...s,rule:{...s.rule,reply:t},step:'confirm'},`關鍵字：${s.rule.keyword}\n回覆：${t}`, [s.action==='add'?'儲存並啟用':'確認']);}
- if(s.step==='backfill_confirm'){if(t!=='確認補掃')return show('請確認或取消',['確認補掃']);let r;try{r=await backfill.execute(actor,s.rule,s.ids||[]);}catch{return finish('補掃執行失敗，未完成的部分可重新預覽再試。');}return finish(`補掃完成：成功 ${r.sent}、略過 ${r.skipped}、失敗 ${r.failed}。`);}
+ if(s.step==='backfill_confirm'){if(t!=='確認補掃')return show('請確認或取消',['確認補掃']);
+  // Lock first, tell the user it started, then run in the background so the
+  // webhook returns 200 immediately instead of holding the request open for
+  // minutes (which risked a platform timeout killing the batch silently).
+  await save(actor,{...s,user,step:'backfill_executing',expires:Date.now()+600000});
+  await send(`補掃中，本批 ${(s.ids||[]).length} 則，約需幾分鐘，完成會通知你。`);
+  const job=async()=>{
+   try{
+    const r=await backfill.execute(actor,s.rule,s.ids||[],
+     (p)=>send(`補掃進度：已處理 ${p.done}/${p.total}（成功 ${p.sent}、略過 ${p.skipped}、失敗 ${p.failed}），繼續中。`));
+    await finish(`補掃完成：成功 ${r.sent}、略過 ${r.skipped}、失敗 ${r.failed}。還有剩餘的話，再按一次補掃舊留言繼續。`);
+   }catch{
+    await finish('補掃執行失敗或逾時，未完成的部分可重新預覽再試，已回覆的不會重複。');
+   }
+  };
+  if(schedule){schedule(job);return;}
+  return job();}
  if(s.step==='confirm'){if(t!==(s.action==='add'?'儲存並啟用':'確認'))return show('請確認或取消',[s.action==='add'?'儲存並啟用':'確認']);const r=await manage(actor,s.action==='add'?'add_enabled':s.action,s.rule);if(!r.ok)return finish('未變更，請確認規則是否重複或過期。');return finish('設定已更新');}
  return finish('請重新選擇功能。');
 }

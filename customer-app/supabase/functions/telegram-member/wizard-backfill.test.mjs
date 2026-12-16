@@ -20,6 +20,50 @@ test("wizard backfill: choose rule, preview, confirm, execute",async()=>{
  await wizard({...h.deps,text:"確認補掃"});
  assert.equal(h.calls.execute,1);
  assert.match(h.sent.at(-1),/補掃完成：成功 1、略過 0、失敗 0/);});
+test("wizard backfill: confirm replies started first, runs in background, lock blocks repeat",async()=>{
+ const h=harness();const jobs=[];
+ let release;h.deps.backfill.execute=async(a,r,ids,onProgress)=>{
+  h.calls.execute++;
+  await onProgress({done:5,total:8,sent:5,skipped:0,failed:0});
+  await new Promise(res=>{release=res;});
+  return {sent:8,skipped:0,failed:0};};
+ h.deps.schedule=(job)=>{jobs.push(job());};
+ await wizard({...h.deps,text:"補掃舊留言"});
+ await wizard({...h.deps,text:"1. Threads｜追｜啟用"});
+ await wizard({...h.deps,text:"確認補掃"});
+ // Started message sent before execution finished; webhook can return.
+ assert.ok(h.sent.some(m=>/補掃中，本批 1 則/.test(m)));
+ assert.equal(jobs.length,1);
+ // Repeat confirm while executing: locked, no parallel execute.
+ await wizard({...h.deps,text:"確認補掃"});
+ assert.match(h.sent.at(-1),/補掃中，請稍候/);
+ assert.equal(h.calls.execute,1);
+ release();await jobs[0];
+ assert.ok(h.sent.some(m=>/補掃進度：已處理 5\/8/.test(m)));
+ assert.match(h.sent.at(-1),/補掃完成：成功 8/);});
+
+test("wizard backfill: preview shows batch and remaining",async()=>{
+ const h=harness();
+ h.deps.backfill.preview=async()=>({scanned:49,remaining:12,
+  candidates:Array.from({length:8},(_,i)=>({comment_id:String(i),author_username:"fan"+i,text:"追"}))});
+ await wizard({...h.deps,text:"補掃舊留言"});
+ await wizard({...h.deps,text:"1. Threads｜追｜啟用"});
+ assert.match(h.sent.at(-1),/命中 20 則待補回/);
+ assert.match(h.sent.at(-1),/本批先補回 8 則，剩餘 12 則/);});
+
+test("wizard backfill: execute failure sends failure message and unlocks",async()=>{
+ const h=harness();const jobs=[];
+ h.deps.backfill.execute=async()=>{throw Error("boom");};
+ h.deps.schedule=(job)=>{jobs.push(job());};
+ await wizard({...h.deps,text:"補掃舊留言"});
+ await wizard({...h.deps,text:"1. Threads｜追｜啟用"});
+ await wizard({...h.deps,text:"確認補掃"});
+ await jobs[0];
+ assert.match(h.sent.at(-1),/補掃執行失敗或逾時/);
+ // Unlocked: next input is not met with the executing lock message.
+ await wizard({...h.deps,text:"查看關鍵字"});
+ assert.doesNotMatch(h.sent.at(-1),/補掃中，請稍候/);});
+
 test("wizard backfill: no candidates stops before confirm",async()=>{
  const h=harness();h.deps.backfill.preview=async()=>({scanned:5,candidates:[]});
  await wizard({...h.deps,text:"補掃舊留言"});

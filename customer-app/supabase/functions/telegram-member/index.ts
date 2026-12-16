@@ -174,7 +174,15 @@ Deno.serve(async (req)=>{
           key: bytes(Deno.env.get('SOCIAL_TOKEN_ENCRYPTION_KEY') || ''),
           version: Deno.env.get('META_GRAPH_VERSION') || ''
         }),
-      send: (msg, keyboard)=>send(actor, msg, keyboard)
+      send: (msg, keyboard)=>send(actor, msg, keyboard),
+      // Background execution: keep the isolate alive past the webhook 200
+      // via EdgeRuntime.waitUntil when available; otherwise fire-and-forget
+      // (local/test runtimes without the API still run the job).
+      schedule: (job)=>{
+        const p = Promise.resolve().then(job).catch(()=>{});
+        const rt = globalThis.EdgeRuntime;
+        if (rt && typeof rt.waitUntil === 'function') rt.waitUntil(p);
+      }
     });
     return json({
       ok: true

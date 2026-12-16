@@ -24,13 +24,22 @@ test("fetch FB comments fields and nested drop",async()=>{
  const rows=await fetchPostComments({platform:"facebook",account_id:"111"},"111_222","tok",{fetcher});
  assert.equal(rows.length,1);assert.equal(rows[0].author_id,"999");});
 
-test("plan: keyword contains, self and expired skipped, cap 20",()=>{
+test("plan: keyword contains, self and expired skipped, threads cap 8 with remaining",()=>{
  const events=[ev("1","我追蹤你了"),ev("2","追",{author_username:"me"}),
   ev("3","追",{comment_time:"2026-01-01T00:00:00Z"}),ev("4","路過"),
   ...Array.from({length:30},(_,i)=>ev(String(10+i),"追"))];
- const plan=planBackfill(events,{rule,identity,now});
- assert.equal(plan.candidates.length,BACKFILL_EXECUTE_LIMIT);
+ const plan=planBackfill(events,{rule:{...rule,platform:"threads"},identity,now});
+ assert.equal(plan.candidates.length,8);
+ assert.equal(plan.limit,8);
+ assert.equal(plan.matched,31);
+ assert.equal(plan.remaining,23);
  assert.equal(plan.skippedSelf,1);assert.equal(plan.skippedExpired,1);assert.equal(plan.unmatched,1);});
+
+test("plan: facebook cap 20",()=>{
+ const events=Array.from({length:30},(_,i)=>ev(String(i),"追",{platform:"facebook"}));
+ const plan=planBackfill(events,{rule:{...rule,platform:"facebook"},identity,now});
+ assert.equal(plan.candidates.length,BACKFILL_EXECUTE_LIMIT);
+ assert.equal(plan.remaining,10);});
 
 test("execute: sequential delay, duplicate skipped, failure does not stop",async()=>{
  const sleeps=[];const order=[];
@@ -46,3 +55,12 @@ test("execute cap enforced even if caller passes more",async()=>{
  let n=0;const many=Array.from({length:30},(_,i)=>ev(String(i),"追"));
  const r=await executeBackfill(many,{sleep:async()=>{},processOne:async()=>{n++;return "sent";}});
  assert.equal(n,BACKFILL_EXECUTE_LIMIT);assert.equal(r.sent,BACKFILL_EXECUTE_LIMIT);});
+
+test("execute threads limit 8 and progress every 5",async()=>{
+ const progress=[];
+ const many=Array.from({length:20},(_,i)=>ev(String(i),"追"));
+ const r=await executeBackfill(many,{sleep:async()=>{},limit:8,
+  onProgress:async(p)=>progress.push(p),processOne:async()=>"sent"});
+ assert.equal(r.attempted,8);assert.equal(r.sent,8);
+ assert.deepEqual(progress.map(p=>p.done),[5]);
+ assert.equal(progress[0].total,8);});
