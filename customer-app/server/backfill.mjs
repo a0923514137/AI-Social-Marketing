@@ -14,7 +14,10 @@ export const BACKFILL_SCAN_LIMIT=50;
 // replies are a single POST, 20 sent is fine.
 export const BACKFILL_EXECUTE_LIMITS={threads:8,facebook:20,instagram:20};
 export const BACKFILL_EXECUTE_LIMIT=20;
-export const BACKFILL_DELAY_MS=3000;
+// Spacing after an actual send. 1s (was 3s): the platform reply quotas
+// (Threads 1000/24h) are far above batch sizes, and users reported the
+// old pacing felt slower than replying by hand.
+export const BACKFILL_DELAY_MS=1000;
 // Total execution time budget, safely under the 150s Edge Function wall
 // clock. Checked before each comment; leftover hits stay for next run.
 export const BACKFILL_TIME_BUDGET_MS=110000;

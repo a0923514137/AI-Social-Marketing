@@ -1,16 +1,33 @@
 import {matchMemberRule} from "./webhook-events.mjs";
 // db.claim must atomically reserve the comment and recheck membership and rule.
-export async function processComment(event,{db,provider}){
- const owner=await db.owner(event.platform,event.account_id);
- if(!owner||!await db.active(owner.user_id))return "inactive";
- const scope={user_id:owner.user_id,platform:event.platform,account_id:event.account_id};
- const token=await db.token(scope);if(!token)return "credential_unavailable";
- const identity=await provider.identity(scope,token);
- if(!identity||identity.id!==scope.account_id)return "identity_unverified";
- if(event.author_id===identity.id)return "self";
- const rule=matchMemberRule(event,owner,await db.rules(scope,event.post_id),identity.username);
- if(!rule)return "unmatched";
- const commentTime=await provider.commentTime(scope,event,token).catch(()=>null);
+// `prepared` (backfill batches) carries scope/token/identity/rule already
+// verified once for the whole batch plus the comment_time from the scan,
+// skipping 6 per-comment lookups (owner, active, token, identity, rules,
+// commentTime). The atomic claim still rechecks membership/rule and
+// prevents duplicates per comment, so safety rails are unchanged.
+export async function processComment(event,{db,provider,prepared}){
+ const usePrepared=prepared&&prepared.scope?.platform===event.platform
+  &&prepared.scope?.account_id===event.account_id&&prepared.rule?.post_id===event.post_id
+  &&prepared.token&&prepared.identity?.id===event.account_id;
+ let scope,token,identity,rule,commentTime;
+ if(usePrepared){
+  ({scope,token,identity}=prepared);
+  if(event.author_id===identity.id)return "self";
+  rule=matchMemberRule(event,{user_id:scope.user_id,platform:scope.platform,account_id:scope.account_id},[prepared.rule],identity.username);
+  if(!rule)return "unmatched";
+  commentTime=event.comment_time??null;
+ }else{
+  const owner=await db.owner(event.platform,event.account_id);
+  if(!owner||!await db.active(owner.user_id))return "inactive";
+  scope={user_id:owner.user_id,platform:event.platform,account_id:event.account_id};
+  token=await db.token(scope);if(!token)return "credential_unavailable";
+  identity=await provider.identity(scope,token);
+  if(!identity||identity.id!==scope.account_id)return "identity_unverified";
+  if(event.author_id===identity.id)return "self";
+  rule=matchMemberRule(event,owner,await db.rules(scope,event.post_id),identity.username);
+  if(!rule)return "unmatched";
+  commentTime=await provider.commentTime(scope,event,token).catch(()=>null);
+ }
  if(!commentWithinExpiry(commentTime))return "comment_expired_or_unknown";
  const claim=await db.claim(scope,event,rule);if(!claim)return "duplicate_or_inactive";
  let outcome;

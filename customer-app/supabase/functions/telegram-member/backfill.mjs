@@ -50,16 +50,19 @@ export function telegramBackfill({db,owner,unseal,key,version,fetcher=fetch,slee
    return {...plan,candidates:plan.candidates.map(e=>({comment_id:e.comment_id,author_username:e.author_username,text:e.text.slice(0,40)}))};
   },
   async execute(actor,ruleRef,commentIds,onProgress){
-   const {user,rule,identity,events}=await context(actor,ruleRef);
+   const {user,rule,scope,token,provider,identity,events}=await context(actor,ruleRef);
    const allowed=new Set(commentIds);
    // Re-check the ledger at execute time: comments replied since preview
    // (live webhook or a previous batch) are dropped before processing,
    // so progress counts only real pending work.
    const plan=await planPending(user,rule,identity,events.filter(e=>allowed.has(e.comment_id)));
    const wdb=webhookDb(db,key);
-   const provider=metaReplyProvider(fetcher);
+   // Batch-shared context verified once in context(): processComment
+   // skips per-comment owner/active/token/identity/rules/commentTime
+   // lookups. Atomic claim still guards duplicates per comment.
+   const prepared={scope,token,identity,rule};
    return executeBackfill(plan.candidates,{sleep,limit:backfillLimit(rule.platform),onProgress,
-    processOne:(event)=>processComment(event,{db:wdb,provider})});
+    processOne:(event)=>processComment(event,{db:wdb,provider,prepared})});
   }
  };
 }
