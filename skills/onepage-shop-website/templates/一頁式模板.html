@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>店名｜一頁式網站</title>
+<meta name="description" content="店名：服務、價目、預約與路線，一頁說清楚。">
+<style>
+:root{--bg:#f7f1e5;--ink:#3b2a1e;--accent:#c96f3b;--btn:#2f5d46;--block:#eef2e4}
+*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans TC",sans-serif;background:var(--bg);color:var(--ink)}
+nav{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;position:sticky;top:0;background:var(--bg);z-index:5}
+nav a{color:var(--ink);text-decoration:none;margin:0 8px}
+.logo{width:110px;height:110px;border-radius:50%;object-fit:cover;margin:-10px auto -40px;display:block;position:relative;z-index:6;border:4px solid #fff}
+.hero{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:center;padding:60px 24px 40px;max-width:1080px;margin:auto}
+.hero img{width:100%;border-radius:180px 180px 24px 24px;object-fit:cover}
+.eyebrow{color:var(--accent);letter-spacing:.2em}h1{font-size:42px;line-height:1.25;margin:8px 0}
+.cta{display:inline-block;background:var(--btn);color:#fff;padding:14px 28px;border-radius:999px;text-decoration:none}
+.trust{display:flex;gap:16px;flex-wrap:wrap;margin-top:16px;font-size:14px}
+section{padding:48px 24px}.block{background:var(--block);border-radius:48px 48px 0 0}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;max-width:1080px;margin:auto}
+.card img{width:100%;border-radius:20px;object-fit:cover}.tag{background:#fff;border-radius:999px;padding:4px 12px;font-size:13px}
+.quick{display:flex;gap:20px;justify-content:center}.quick a{width:96px;height:96px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink)}
+textarea{width:100%;min-height:110px;border-radius:16px;padding:14px}
+footer{background:#26352c;color:#fff;padding:36px 24px;text-align:center}
+.fixedbar{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #ddd}
+.fixedbar a{flex:1;text-align:center;padding:14px;text-decoration:none;color:var(--ink)}
+@media(max-width:720px){.hero,.grid{grid-template-columns:1fr}h1{font-size:32px}}
+</style></head><body>
+<nav><div><a href="#works">作品</a><a href="#price">價目</a></div><div><a href="#faq">常見問題</a><a href="#book">預約</a></div></nav>
+<img class="logo" src="logo.png" alt="店家 Logo">
+<header class="hero"><img src="hero.jpg" alt="主打照片">
+<div><p class="eyebrow">在地小店・用心服務</p><h1>感受大標第一行<br>第二行說清楚</h1>
+<p>副文兩行：服務是什麼、跟別人不一樣在哪。營業時間 10:00–20:00，週一公休。</p>
+<a class="cta" href="https://line.me/">LINE 預約</a>
+<div class="trust"><span>服務範圍</span><span>差異特點</span><span>方便預約</span></div></div></header>
+<div class="quick"><a href="#works">作品</a><a href="#price">費用</a><a href="#book">預約</a><a href="#info">到店</a></div>
+<section id="works"><h2 style="text-align:center">今天，誰來光顧？</h2><div class="grid">
+<a class="card" href="#"><img src="work1.jpg" alt=""><span class="tag">日期</span><h3>名字故事標題</h3><p>兩行情境說明，寫客人感受不寫規格表。</p></a>
+<a class="card" href="#"><img src="work2.jpg" alt=""><span class="tag">日期</span><h3>名字故事標題</h3><p>兩行情境說明。</p></a>
+<a class="card" href="#"><img src="work3.jpg" alt=""><span class="tag">日期</span><h3>名字故事標題</h3><p>兩行情境說明。</p></a></div></section>
+<section class="block" id="price"><h2 style="text-align:center">價目</h2><p style="text-align:center">服務項目 NT$000 起，依款式報價（查不到的價格不要亂編）。</p></section>
+<section id="book"><h2 style="text-align:center">預約三步驟</h2>
+<p style="text-align:center">01 傳近照　02 說需求　03 確認時段</p>
+<textarea id="tpl">您好，我想預約：日期時段＿＿／項目＿＿／需求＿＿，請問有空位與費用？</textarea>
+<p style="text-align:center"><button onclick="navigator.clipboard.writeText(document.getElementById('tpl').value).then(()=>alert('已複製'))">複製詢價模板</button>
+<a class="cta" href="https://line.me/">開啟 LINE</a></p></section>
+<section class="block" id="faq"><h2 style="text-align:center">常見問題</h2><p style="text-align:center">問題一？有真答案，不寫「請先詢問」。</p></section>
+<footer id="info">店名・地址區域・電話<br><small>換成你的店名、地址、電話</small></footer>
+<div class="fixedbar"><a href="https://line.me/">LINE</a><a href="tel:">電話</a><a href="#">地圖</a></div>
+</body></html>
