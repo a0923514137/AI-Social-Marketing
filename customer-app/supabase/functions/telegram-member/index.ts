@@ -65,6 +65,7 @@ const menu = [
     '關閉留言通知'
   ],
   [
+    '修改私訊',
     '補掃舊留言'
   ]
 ];
@@ -177,7 +178,9 @@ Deno.serve(async (req)=>{
           p_account: r.account_id ?? null,
           p_post: r.post_id ?? null,
           p_keyword: r.keyword ?? null,
-          p_reply: r.reply ?? null
+          p_reply: r.reply ?? null,
+          p_dm_enabled: r.dm_enabled ?? null,
+          p_dm_message: r.dm_message ?? null
         };
         return action === 'add_enabled' ? rpc('app_telegram_add_enabled', args) : rpc('app_telegram_manage', {
           ...args,
